@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { canApprove, canPurchase, createClient, type Role } from "@/lib/supabase/server";
 import { signOut } from "./actions";
-import { BoxIcon, CameraIcon, CartIcon, ChartIcon, GearIcon, HomeIcon, InboxIcon, ListIcon, Logo, PlusIcon, ShelfSmIcon } from "./icons";
+import { BoxIcon, CameraIcon, CartIcon, ChartIcon, GearIcon, HomeIcon, InboxIcon, ListIcon, Logo, PlusIcon, SearchIcon, ShelfSmIcon } from "./icons";
 
 type NavLink = { href: string; label: string; icon: React.ReactNode; badge?: number };
 
@@ -10,7 +10,7 @@ type NavLink = { href: string; label: string; icon: React.ReactNode; badge?: num
  * Computer: a sidebar with the whole dashboard (approvals, purchasing, insights, settings).
  * Phone: a short tab bar for what happens on the floor (take a photo, see your requests, quick approvals).
  */
-export async function Nav({ current, name, role, pendingCount }: { current: string; name: string; role: Role; pendingCount?: number }) {
+export async function Nav({ current, name, role, pendingCount, actions }: { current: string; name: string; role: Role; pendingCount?: number; actions?: React.ReactNode }) {
   const supabase = await createClient();
   const { data: property } = await supabase.from("properties").select("name").maybeSingle();
   const propertyName = property?.name ?? "Your property";
@@ -37,7 +37,7 @@ export async function Nav({ current, name, role, pendingCount }: { current: stri
     : [];
   const titles: Record<string, string> = {
     "/dashboard": "Overview", "/new": "New request", "/my": "My requests", "/approvals": "Approvals", "/purchasing": "Purchasing",
-    "/insights": "Insights", "/settings": "Settings",
+    "/insights": "Insights", "/settings": "Settings", "/search": "Search",
   };
   const title = Object.entries(titles).find(([h]) => isCurrent(h))?.[1] ?? (current.startsWith("/orders") ? "Order" : "");
 
@@ -52,7 +52,10 @@ export async function Nav({ current, name, role, pendingCount }: { current: stri
             <span className="ws-sub">Flintom Reqs</span>
           </span>
         </Link>
-        <Link href="/new" className="btn btn-primary side-new"><PlusIcon size={16} /> New request</Link>
+        <form action="/search" className="side-search" role="search">
+          <SearchIcon size={16} />
+          <input name="q" type="search" placeholder="Search items, vendors, POs" aria-label="Search" />
+        </form>
         <nav className="side-nav">
           {desk.map((l) => (
             <Link key={l.href} href={l.href} aria-current={isCurrent(l.href) ? "page" : undefined}>
@@ -96,16 +99,13 @@ export async function Nav({ current, name, role, pendingCount }: { current: stri
       </aside>
       <div className="deskbar">
         <div className="crumbs">
-          <span>{propertyName}</span>
-          {title && (
-            <>
-              <span className="sep">/</span>
-              <strong>{title}</strong>
-            </>
-          )}
+          {title ? <strong className="deskbar-title">{title}</strong> : <span>{propertyName}</span>}
         </div>
         {canApprove(role) && (pendingCount ?? 0) > 0 && (
           <Link href="/approvals" className="pill pill-warn">{pendingCount} waiting for approval</Link>
+        )}
+        {actions ?? (
+          <Link href="/new" className="btn btn-primary btn-sm"><PlusIcon size={15} /> New request</Link>
         )}
       </div>
 
