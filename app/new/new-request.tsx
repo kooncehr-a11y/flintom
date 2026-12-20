@@ -30,6 +30,7 @@ type Tab = "rec_sheet" | "restock" | "manual";
 export function NewRequest({ departments, items, locations }: { departments: Department[]; items: CatalogItem[]; locations: Location[] }) {
   const [tab, setTab] = useState<Tab>("restock");
   const [shelfFile, setShelfFile] = useState<File | null>(null);
+  const [sheetFile, setSheetFile] = useState<File | null>(null);
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "restock", label: "Restock", icon: <ShelfIcon size={18} /> },
     { id: "rec_sheet", label: "Rec sheet", icon: <CameraIcon size={18} /> },
@@ -49,9 +50,9 @@ export function NewRequest({ departments, items, locations }: { departments: Dep
         ))}
       </div>
       {tab === "restock" ? (
-        <Restock locations={locations} departments={departments} initialFile={shelfFile} onUsedInitial={() => setShelfFile(null)} />
+        <Restock locations={locations} departments={departments} initialFile={shelfFile} onUsedInitial={() => setShelfFile(null)} onSheetPhoto={(f) => { setSheetFile(f); setTab("rec_sheet"); }} />
       ) : (
-        <Requisition key={tab} mode={tab} departments={departments} items={items} onShelfPhoto={(f) => { setShelfFile(f); setTab("restock"); }} />
+        <Requisition key={tab} mode={tab} departments={departments} items={items} onShelfPhoto={(f) => { setShelfFile(f); setTab("restock"); }} initialFile={tab === "rec_sheet" ? sheetFile : null} onUsedInitial={() => setSheetFile(null)} />
       )}
     </div>
   );
@@ -68,7 +69,7 @@ function useElapsed(running: boolean) {
   return s;
 }
 
-function Requisition({ mode, departments, items, onShelfPhoto }: { mode: "rec_sheet" | "manual"; departments: Department[]; items: CatalogItem[]; onShelfPhoto: (f: File) => void }) {
+function Requisition({ mode, departments, items, onShelfPhoto, initialFile, onUsedInitial }: { mode: "rec_sheet" | "manual"; departments: Department[]; items: CatalogItem[]; onShelfPhoto: (f: File) => void; initialFile: File | null; onUsedInitial: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [departmentId, setDepartmentId] = useState(departments[0]?.id ?? "");
@@ -84,6 +85,14 @@ function Requisition({ mode, departments, items, onShelfPhoto }: { mode: "rec_sh
 
   const total = lines.reduce((s, l) => s + l.qty * (l.item_id ? byId.get(l.item_id)?.last_price ?? 0 : 0), 0);
   const needsCheck = lines.filter((l) => !l.confident).length;
+
+  useEffect(() => {
+    if (initialFile) {
+      onUsedInitial();
+      onPhoto(initialFile);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFile]);
 
   async function onPhoto(file: File | undefined) {
     if (!file) return;
@@ -310,7 +319,7 @@ function Requisition({ mode, departments, items, onShelfPhoto }: { mode: "rec_sh
 
 type OpenLine = { name: string; unit: string; item_id: string | null; present: number; missing: number; add: number; confident: boolean; why: string };
 
-function Restock({ locations, departments, initialFile, onUsedInitial }: { locations: Location[]; departments: Department[]; initialFile: File | null; onUsedInitial: () => void }) {
+function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPhoto }: { locations: Location[]; departments: Department[]; initialFile: File | null; onUsedInitial: () => void; onSheetPhoto: (f: File) => void }) {
   const router = useRouter();
   const toast = useToast();
   const [locationId, setLocationId] = useState(""); // "" = any shelf, no setup
@@ -358,6 +367,12 @@ function Restock({ locations, departments, initialFile, onUsedInitial }: { locat
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Couldn't read that photo.");
+      if (data.photo_kind === "sheet") {
+        toast("That's a rec sheet, not a shelf. Switched to Rec sheet to read it.");
+        setPreview(null);
+        onSheetPhoto(file);
+        return;
+      }
       if (data.open) {
         setOpen({ layout: data.layout, lines: (data.lines as Omit<OpenLine, "add">[]).map((l) => ({ ...l, add: l.missing })) });
       } else {

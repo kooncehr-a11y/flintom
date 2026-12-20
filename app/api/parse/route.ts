@@ -174,6 +174,7 @@ async function countShelf(supabase: Supa, anthropic: Anthropic, image: string, m
     console.warn("parse: fast model failed, using strong model", e);
     return { ...(await countShelfWith(STRONG_MODEL, supabase, anthropic, image, media_type, locationId)), model: "strong" };
   }
+  if ("photo_kind" in first && first.photo_kind === "sheet") return first;
   if (first.counts.filter((c) => !c.confident).length > 1) {
     return { ...(await countShelfWith(STRONG_MODEL, supabase, anthropic, image, media_type, locationId)), model: "strong" };
   }
@@ -204,6 +205,11 @@ async function countShelfWith(model: string, supabase: Supa, anthropic: Anthropi
           type: "object",
           additionalProperties: false,
           properties: {
+            photo_kind: {
+              type: "string",
+              enum: ["shelf", "sheet"],
+              description: "shelf = stocked shelves, a fridge or storage with products; sheet = a paper form or written list of items being requested",
+            },
             seen: {
               type: "array",
               description: "Every separate container in the photo, one entry each, before matching.",
@@ -231,7 +237,7 @@ async function countShelfWith(model: string, supabase: Supa, anthropic: Anthropi
               },
             },
           },
-          required: ["seen", "counts"],
+          required: ["photo_kind", "seen", "counts"],
         },
       },
     },
@@ -243,7 +249,8 @@ async function countShelfWith(model: string, supabase: Supa, anthropic: Anthropi
           {
             type: "text",
             text:
-              "This photo shows a stocked shelf or fridge. First list every separate container you can see in `seen`, " +
+              "First set photo_kind: if this is actually a paper requisition sheet or a written list rather than a storage area, set it to sheet. " +
+              "This photo should show a stocked shelf or fridge. List every separate container you can see in `seen`, " +
               "reading its label (product, variety such as fat free / 2% / whole, and size). Then match each container to at most ONE item " +
               "on the list below. A container never counts toward two items. Treat names that mean the same product as one match " +
               "(skim = nonfat = fat free; whole = vitamin D milk), but a different variety is not a match (2% reduced fat is not skim or whole). " +
@@ -258,7 +265,8 @@ async function countShelfWith(model: string, supabase: Supa, anthropic: Anthropi
     ],
   });
 
-  const out = jsonOutput<{ seen?: { label: string; index: number | null }[]; counts: { index: number; count: number; confident: boolean }[] }>(msg);
+  const out = jsonOutput<{ photo_kind?: "shelf" | "sheet"; seen?: { label: string; index: number | null }[]; counts: { index: number; count: number; confident: boolean }[] }>(msg);
+  if (out.photo_kind === "sheet") return { photo_kind: "sheet" as const, counts: [] };
   const byIndex = new Map((out.counts ?? []).map((c) => [c.index, c]));
   const unlisted = (out.seen ?? []).filter((s) => s.index == null || !list.some((l) => l.n === s.index)).map((s) => s.label);
   return {
@@ -289,6 +297,11 @@ async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string
           type: "object",
           additionalProperties: false,
           properties: {
+            photo_kind: {
+              type: "string",
+              enum: ["shelf", "sheet"],
+              description: "shelf = stocked shelves, a fridge or storage with products; sheet = a paper form or written list of items being requested",
+            },
             layout: { type: "string", description: "One sentence: how the columns are arranged, how deep a full column is, and where the empty space is." },
             lines: {
               type: "array",
@@ -308,7 +321,7 @@ async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string
               },
             },
           },
-          required: ["layout", "lines"],
+          required: ["photo_kind", "layout", "lines"],
         },
       },
     },
@@ -320,6 +333,7 @@ async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string
           {
             type: "text",
             text:
+              "First set photo_kind: if this is actually a paper requisition sheet or a written list rather than a storage area, set it to sheet and return no lines. " +
               "You are restocking a hotel storage area (fridge, shelf, rack, cabinet) from one photo, with no list of what it should hold. " +
               "Judge what is missing the way an experienced stock person glancing at it would. Work step by step:\n" +
               "1. Read each visible container's label for product and variety (different varieties are different products). " +
@@ -341,7 +355,8 @@ async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string
       },
     ],
   });
-  const out = jsonOutput<{ layout: string; lines: { name: string; unit: string; catalog_index: number | null; present: number; missing: number; confident: boolean; why: string }[] }>(msg);
+  const out = jsonOutput<{ photo_kind?: "shelf" | "sheet"; layout: string; lines: { name: string; unit: string; catalog_index: number | null; present: number; missing: number; confident: boolean; why: string }[] }>(msg);
+  if (out.photo_kind === "sheet") return { photo_kind: "sheet" as const };
   return {
     open: true as const,
     layout: out.layout ?? "",
