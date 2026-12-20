@@ -134,6 +134,14 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     <>
       <Nav current="/dashboard" name={profile.full_name ?? "You"} role={profile.role} pendingCount={pending.data?.length ?? 0} />
       <main className="shell">
+        <div className="greeting">
+          <h1>{greeting()}, <em>{(profile.full_name ?? "").trim().split(/\s+/)[0] || "there"}</em></h1>
+          <p className="muted">
+            {(pending.data?.length ?? 0) > 0
+              ? `${pending.data!.length} request${pending.data!.length === 1 ? " is" : "s are"} waiting for approval.`
+              : "Nothing is waiting for approval."}
+          </p>
+        </div>
         <div className="row between wrap">
           <nav className="range" aria-label="Date range">
             {RANGES.map((r) => (
@@ -288,4 +296,10 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       </main>
     </>
   );
+}
+
+/** Morning, afternoon or evening in hotel time (Pacific); the server runs in UTC. */
+function greeting() {
+  const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" }));
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }

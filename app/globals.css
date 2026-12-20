@@ -350,3 +350,7 @@ details.table-view summary { cursor: pointer; font-size: 12.5px; color: var(--mu
 /* Plex type system: serif for titles and big numbers, sans for UI, mono for small data labels */
 .eyebrow, .side-section, .stat-label { font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
 code, kbd, .mono, .po-num { font-family: var(--mono); }
+.greeting { display: grid; gap: 4px; margin-bottom: 18px; }
+.greeting h1 { font-size: 34px; }
+.greeting h1 em { color: var(--accent); }
+@media (max-width: 720px) { .greeting h1 { font-size: 27px; } }

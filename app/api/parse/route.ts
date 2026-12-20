@@ -213,7 +213,7 @@ async function compareToFull(supabase: Supa, anthropic: Anthropic, fullPhotoRaw:
                 type: "object",
                 additionalProperties: false,
                 properties: {
-                  name: { type: "string" },
+                  name: { type: "string", description: "Brand + product if you can read the brand ('Horizon Organic Whole Milk'), otherwise just the plain product ('Whole milk'). Never list one product under both." },
                   unit: { type: "string" },
                   catalog_index: { type: ["integer", "null"] },
                   full: { type: "integer", description: "Units of this product in its spot in the FULL photo" },
@@ -313,6 +313,7 @@ async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string
         missing: l.missing,
         full: l.full,
         confident: l.confident,
+        brandSeen: !!item || l.brandSeen,
         why: `${l.evidence ? l.evidence.slice(0, 140) : ""}${l.offBy && l.measured != null ? ` · measuring with the product's size says about ${l.measured} fit` : ""}${l.confident ? "" : " · two reads didn't agree"}`,
       };
     }),

@@ -319,7 +319,7 @@ function Requisition({ mode, departments, items, onShelfPhoto, initialFile, onUs
   );
 }
 
-type OpenLine = { name: string; unit: string; item_id: string | null; present: number; missing: number; full: number; add: number; confident: boolean; why: string };
+type OpenLine = { name: string; unit: string; item_id: string | null; present: number; missing: number; full: number; add: number; confident: boolean; why: string; brandSeen?: boolean };
 
 function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPhoto }: { locations: Location[]; departments: Department[]; initialFile: File | null; onUsedInitial: () => void; onSheetPhoto: (f: File) => void }) {
   const router = useRouter();
@@ -576,7 +576,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
             <span className="capture-icon"><ShelfIcon size={26} /></span>
             <div className="stack" style={{ gap: 2 }}>
               <strong>Snap the whole shelf, front on</strong>
-              <span className="small muted" style={{ fontSize: 11 }}>Reader v10</span>
+              <span className="small muted" style={{ fontSize: 11 }}>Reader v11</span>
               <span className="small muted">
                 {location ? "Front on, everything in frame. Claude counts it against full stock." : "Step back and shoot it straight on, everything in frame. Next it asks for one from above to see depth."}
               </span>
@@ -626,6 +626,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
                     <span className="small muted">
                       {l.present} there · holds {l.present + l.add}
                       {!l.confident && <span className="pill pill-warn" style={{ marginLeft: 8 }}>Check</span>}
+                      {l.brandSeen === false && <span className="pill" style={{ marginLeft: 8 }} title="The label wasn't readable, so it's named by product. Edit the name if you know the brand.">Couldn't see brand</span>}
                     </span>
                     {l.why && (
                       <details className="small muted">
