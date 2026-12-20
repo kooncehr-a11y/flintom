@@ -151,3 +151,59 @@ export async function markPoSent(formData: FormData) {
   await supabase.from("requisition_lines").update({ po_id: po.id }).in("id", lines.map((l) => l.id));
   revalidatePath("/purchasing");
 }
+
+const adoptSchema = z.object({
+  line_ids: z.array(z.string().uuid()).min(1).max(200),
+  item_name: z.string().trim().min(1).max(200),
+  unit_label: z.string().trim().min(1).max(40),
+  unit_price: z.number().positive().max(100000),
+  seller: z.string().trim().min(1).max(80),
+  url: z.string().url().max(500),
+});
+
+/** Purchasing picked a web option: save it as a catalog item and attach it to the waiting lines. */
+export async function adoptSourcingOption(input: z.infer<typeof adoptSchema>) {
+  const parsed = adoptSchema.safeParse(input);
+  if (!parsed.success) return { error: "Invalid option." };
+  const { supabase, profile } = await requireUser();
+  if (!canPurchase(profile.role)) return { error: "Only purchasing can add catalog items." };
+  const o = parsed.data;
+
+  // Vendor: reuse by name, else create.
+  let { data: vendor } = await supabase.from("vendors").select("id").eq("name", o.seller).maybeSingle();
+  if (!vendor) {
+    const { data: created, error } = await supabase
+      .from("vendors")
+      .insert({ property_id: profile.property_id, name: o.seller })
+      .select("id")
+      .single();
+    if (error || !created) return { error: "Couldn't save the vendor." };
+    vendor = created;
+  }
+
+  // Item: reuse by name (update price/vendor), else create.
+  const { data: existing } = await supabase.from("items").select("id").eq("name", o.item_name).maybeSingle();
+  let itemId = existing?.id as string | undefined;
+  if (itemId) {
+    const { error } = await supabase.from("items").update({ vendor_id: vendor.id, last_price: o.unit_price, unit: o.unit_label }).eq("id", itemId);
+    if (error) return { error: "Couldn't update the catalog item." };
+  } else {
+    const { data: created, error } = await supabase
+      .from("items")
+      .insert({ property_id: profile.property_id, name: o.item_name, unit: o.unit_label, vendor_id: vendor.id, last_price: o.unit_price })
+      .select("id")
+      .single();
+    if (error || !created) return { error: "Couldn't save the catalog item." };
+    itemId = created.id;
+  }
+
+  const { error: lineError } = await supabase
+    .from("requisition_lines")
+    .update({ item_id: itemId, est_unit_price: o.unit_price, unit: o.unit_label })
+    .in("id", o.line_ids)
+    .is("po_id", null);
+  if (lineError) return { error: "Saved the item, but couldn't attach it to the request." };
+
+  revalidatePath("/purchasing");
+  return { ok: true as const };
+}

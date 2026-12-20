@@ -1,0 +1,104 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { adoptSourcingOption } from "../actions";
+import { money } from "@/lib/format";
+import type { SourcingOption } from "../api/find-options/route";
+
+export function FindOptions({ description, qty, unit, lineIds }: { description: string; qty: number; unit: string | null; lineIds: string[] }) {
+  const [state, setState] = useState<"idle" | "loading" | "done">("idle");
+  const [options, setOptions] = useState<SourcingOption[]>([]);
+  const [summary, setSummary] = useState("");
+  const [searchedAt, setSearchedAt] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [itemName, setItemName] = useState(description);
+  const [saving, start] = useTransition();
+
+  async function search() {
+    setError(null);
+    setState("loading");
+    try {
+      const res = await fetch("/api/find-options", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ description, qty, unit }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Couldn't find options.");
+      setOptions(data.options);
+      setSummary(data.summary);
+      setSearchedAt(data.searched_at);
+      setState("done");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't find options.");
+      setState("idle");
+    }
+  }
+
+  function adopt(o: SourcingOption) {
+    setError(null);
+    start(async () => {
+      const res = await adoptSourcingOption({
+        line_ids: lineIds,
+        item_name: itemName.trim() || description,
+        unit_label: o.unit_label,
+        unit_price: o.unit_price,
+        seller: o.seller,
+        url: o.url,
+      });
+      if ("error" in res && res.error) setError(res.error);
+    });
+  }
+
+  if (state === "idle") {
+    return (
+      <div className="stack" style={{ gap: 6 }}>
+        <button className="btn" onClick={search}>Find options</button>
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
+    );
+  }
+  if (state === "loading") return <p className="small muted" role="status">Searching suppliers… this takes 20–60 seconds.</p>;
+
+  const cheapest = options[0]?.unit_price;
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      {summary && <p className="small muted">{summary}</p>}
+      {options.length === 0 && <p className="small">No priced options found. Try a more specific name.</p>}
+      {options.length > 0 && (
+        <label className="field">
+          Save in catalog as
+          <input value={itemName} onChange={(e) => setItemName(e.target.value)} maxLength={200} />
+        </label>
+      )}
+      <ul className="lines card" style={{ margin: 0 }}>
+        {options.map((o) => (
+          <li key={o.url} style={{ alignItems: "flex-start" }}>
+            <div className="stack" style={{ gap: 3, minWidth: 0, flex: 1 }}>
+              <div className="row wrap" style={{ gap: 6 }}>
+                <strong>{money(o.unit_price)} / {o.unit_label}</strong>
+                {o.unit_price === cheapest && <span className="pill pill-good">Cheapest per {o.unit_label}</span>}
+              </div>
+              <span className="small">{o.title}</span>
+              <span className="small muted">
+                {o.seller} · {money(o.pack_price)} for {o.units_per_pack}
+                {o.shipping ? ` · ${o.shipping}` : ""}{o.delivery ? ` · ${o.delivery}` : ""}
+              </span>
+              {o.notes && <span className="small muted">{o.notes}</span>}
+              <span className="small">
+                Est. for {qty}: <strong>{money(o.unit_price * qty)}</strong> ·{" "}
+                <a href={o.url} target="_blank" rel="noopener noreferrer">View listing</a>
+              </span>
+            </div>
+            <button className="btn btn-primary" disabled={saving} onClick={() => adopt(o)}>Use this</button>
+          </li>
+        ))}
+      </ul>
+      <p className="small muted">
+        Prices are from the web{searchedAt ? ` as of ${new Date(searchedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : ""} and can change. Check the listing before ordering. Nothing is bought automatically.
+      </p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="btn" onClick={search}>Search again</button>
+    </div>
+  );
+}

@@ -3,6 +3,7 @@ import { markPoSent } from "../actions";
 import { canPurchase, requireUser } from "@/lib/supabase/server";
 import { money } from "@/lib/format";
 import { combine, loadOrderSheet } from "./data";
+import { FindOptions } from "./find-options";
 
 export default async function PurchasingPage() {
   const { supabase, profile } = await requireUser();
@@ -43,7 +44,7 @@ export default async function PurchasingPage() {
                     <div className="stack" style={{ gap: 2 }}>
                       <h2 id={`v-${g.vendor_id ?? "none"}`}>{g.vendor}</h2>
                       <span className="small muted">
-                        {g.vendor_id ? (g.email ? `PO goes to ${g.email}` : "Add a vendor email to send POs from here") : "Match these to catalog items to give them a vendor"}
+                        {g.vendor_id ? (g.email ? `PO goes to ${g.email}` : "Add a vendor email to send POs from here") : "Not in your catalog yet. Find options to compare suppliers and prices."}
                       </span>
                     </div>
                     {allowed && g.vendor_id && (
@@ -54,6 +55,25 @@ export default async function PurchasingPage() {
                       </form>
                     )}
                   </div>
+                  {!g.vendor_id ? (
+                    <ul className="lines">
+                      {rows.map((r) => (
+                        <li key={r.ids.join(",")} style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
+                          <div className="row between wrap">
+                            <div className="stack" style={{ gap: 2 }}>
+                              <strong>{r.description}</strong>
+                              <span className="small muted">{r.qty} {r.unit ?? ""} · {r.fromLabel}</span>
+                            </div>
+                          </div>
+                          {allowed ? (
+                            <FindOptions description={r.description} qty={r.qty} unit={r.unit} lineIds={r.ids} />
+                          ) : (
+                            <span className="small muted">Purchasing can look up suppliers for this item.</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
                   <div className="tbl-wrap">
                     <table className="t">
                       <thead>
@@ -79,6 +99,7 @@ export default async function PurchasingPage() {
                       </tfoot>
                     </table>
                   </div>
+                  )}
                 </section>
               );
             })}
