@@ -60,6 +60,7 @@ async function readRecSheet(supabase: Supa, anthropic: Anthropic, image: string,
   let first;
   try {
     first = await readRecSheetWith(FAST_MODEL, supabase, anthropic, image, media_type);
+    if (first.photo_kind === "shelf") return { photo_kind: "shelf" as const, lines: [], department_id: null };
   } catch (e) {
     console.warn("parse: fast model failed, using strong model", e);
     return { ...(await readRecSheetWith(STRONG_MODEL, supabase, anthropic, image, media_type)), model: "strong" };
@@ -91,6 +92,11 @@ async function readRecSheetWith(model: string, supabase: Supa, anthropic: Anthro
           type: "object",
           additionalProperties: false,
           properties: {
+            photo_kind: {
+              type: "string",
+              enum: ["sheet", "shelf"],
+              description: "sheet = paper or a written list of requested items; shelf = a photo of stocked shelves, a fridge, or storage with products on it",
+            },
             department_index: { type: ["integer", "null"] },
             lines: {
               type: "array",
@@ -109,7 +115,7 @@ async function readRecSheetWith(model: string, supabase: Supa, anthropic: Anthro
               },
             },
           },
-          required: ["department_index", "lines"],
+          required: ["photo_kind", "department_index", "lines"],
         },
       },
     },
@@ -121,7 +127,8 @@ async function readRecSheetWith(model: string, supabase: Supa, anthropic: Anthro
           {
             type: "text",
             text:
-              "This is a photo of a paper supply requisition sheet from a hotel or restaurant. " +
+              "This should be a photo of a paper supply requisition sheet from a hotel or restaurant. " +
+              "First decide photo_kind: if it actually shows a shelf, fridge or storage area with products on it rather than a written list, set photo_kind to shelf and return no lines. " +
               "Read every requested line. Match each to the catalog below when it clearly refers to the same product. " +
               "Mark a line not confident if you had to guess at the handwriting, the quantity, or the match, and list up to 3 other plausible catalog indexes for it. " +
               "Skip lines that are crossed out. department_index is the index from the department list if the sheet names one, else null. " +
@@ -134,12 +141,14 @@ async function readRecSheetWith(model: string, supabase: Supa, anthropic: Anthro
   });
 
   const out = jsonOutput<{
+    photo_kind?: "sheet" | "shelf";
     department_index: number | null;
     lines: { text: string; qty: number; unit: string | null; catalog_index: number | null; confident: boolean; alternative_indexes: number[] }[];
   }>(msg);
 
   const pick = (n: number | null | undefined) => (n != null && items?.[n] ? items[n] : null);
   return {
+    photo_kind: (out.photo_kind === "shelf" ? "shelf" : "sheet") as "sheet" | "shelf",
     department_id: out.department_index != null ? departments?.[out.department_index]?.id ?? null : null,
     lines: (out.lines ?? []).slice(0, 100).map((l) => {
       const match = pick(l.catalog_index);

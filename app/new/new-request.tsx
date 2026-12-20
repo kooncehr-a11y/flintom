@@ -29,6 +29,7 @@ type Tab = "rec_sheet" | "restock" | "manual";
 
 export function NewRequest({ departments, items, locations }: { departments: Department[]; items: CatalogItem[]; locations: Location[] }) {
   const [tab, setTab] = useState<Tab>("rec_sheet");
+  const [shelfFile, setShelfFile] = useState<File | null>(null);
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "rec_sheet", label: "Rec sheet", icon: <CameraIcon size={18} /> },
     { id: "restock", label: "Restock", icon: <ShelfIcon size={18} /> },
@@ -48,9 +49,9 @@ export function NewRequest({ departments, items, locations }: { departments: Dep
         ))}
       </div>
       {tab === "restock" ? (
-        <Restock locations={locations} departments={departments} />
+        <Restock locations={locations} departments={departments} initialFile={shelfFile} onUsedInitial={() => setShelfFile(null)} />
       ) : (
-        <Requisition key={tab} mode={tab} departments={departments} items={items} />
+        <Requisition key={tab} mode={tab} departments={departments} items={items} onShelfPhoto={(f) => { setShelfFile(f); setTab("restock"); }} />
       )}
     </div>
   );
@@ -67,7 +68,7 @@ function useElapsed(running: boolean) {
   return s;
 }
 
-function Requisition({ mode, departments, items }: { mode: "rec_sheet" | "manual"; departments: Department[]; items: CatalogItem[] }) {
+function Requisition({ mode, departments, items, onShelfPhoto }: { mode: "rec_sheet" | "manual"; departments: Department[]; items: CatalogItem[]; onShelfPhoto: (f: File) => void }) {
   const router = useRouter();
   const toast = useToast();
   const [departmentId, setDepartmentId] = useState(departments[0]?.id ?? "");
@@ -98,6 +99,12 @@ function Requisition({ mode, departments, items }: { mode: "rec_sheet" | "manual
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Couldn't read that photo.");
+      if (data.photo_kind === "shelf") {
+        toast("That's a shelf, not a rec sheet. Switched to Restock to work out what's missing.");
+        setPreview(null);
+        onShelfPhoto(file);
+        return;
+      }
       if (data.department_id) setDepartmentId(data.department_id);
       const read: Line[] = data.lines.map(
         (l: { text: string; qty: number; unit: string | null; item_id: string | null; item_name: string | null; confident: boolean; alternatives: Line["alternatives"] }, n: number) => ({
@@ -303,7 +310,7 @@ function Requisition({ mode, departments, items }: { mode: "rec_sheet" | "manual
 
 type OpenLine = { name: string; unit: string; item_id: string | null; present: number; missing: number; add: number; confident: boolean; why: string };
 
-function Restock({ locations, departments }: { locations: Location[]; departments: Department[] }) {
+function Restock({ locations, departments, initialFile, onUsedInitial }: { locations: Location[]; departments: Department[]; initialFile: File | null; onUsedInitial: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [locationId, setLocationId] = useState(""); // "" = any shelf, no setup
@@ -363,6 +370,14 @@ function Restock({ locations, departments }: { locations: Location[]; department
       setReading(false);
     }
   }
+
+  useEffect(() => {
+    if (initialFile) {
+      onUsedInitial();
+      onPhoto(initialFile);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFile]);
 
   function setCount(itemId: string, count: number) {
     setCounts((cs) => ({ ...(cs ?? {}), [itemId]: { count: Math.max(0, count), confident: true } }));
