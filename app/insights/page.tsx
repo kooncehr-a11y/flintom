@@ -142,7 +142,7 @@ export default async function InsightsPage() {
           ].map((t) => (
             <div key={t.k} className="card card-pad stack" style={{ gap: 2 }}>
               <span className="small muted">{t.k}</span>
-              <strong style={{ fontSize: 34, fontWeight: 800, fontStretch: "75%", lineHeight: 1.05 }}>{t.v}</strong>
+              <strong style={{ fontSize: 34, fontWeight: 600, letterSpacing: "-.03em", lineHeight: 1.1 }}>{t.v}</strong>
               <span className="small muted">{t.sub}</span>
             </div>
           ))}

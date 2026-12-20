@@ -170,7 +170,7 @@ export default async function Overview() {
                 <Link href="/insights" className="small">Insights</Link>
               </div>
               <div className="stack" style={{ gap: 0 }}>
-                <strong style={{ fontSize: 28, fontWeight: 800, fontStretch: "80%", lineHeight: 1.1 }}>{money(spent)}</strong>
+                <strong style={{ fontSize: 28, fontWeight: 600, letterSpacing: "-.03em", lineHeight: 1.1 }}>{money(spent)}</strong>
                 <span className="small muted">{budget ? `of ${money(budget)} budgeted · ${Math.round((spent / budget) * 100)}%` : "approved so far"}</span>
               </div>
               {deptRows.length ? (

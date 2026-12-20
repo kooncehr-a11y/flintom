@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Rec sheets and restock photos to approved vendor orders.",
     start_url: "/new",
     display: "standalone",
-    background_color: "#eceeea",
-    theme_color: "#1a2440",
+    background_color: "#f6f9fc",
+    theme_color: "#ffffff",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
