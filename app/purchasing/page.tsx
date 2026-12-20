@@ -5,7 +5,7 @@ import { canPurchase, requireUser } from "@/lib/supabase/server";
 import { money } from "@/lib/format";
 import { emailConfigured } from "@/lib/email";
 import { queryKey, type SourcingResult } from "@/lib/sourcing";
-import { combine, loadOrderSheet } from "./data";
+import { combine, loadOrderSheet, orderDaysLabel } from "./data";
 import { FindOptions } from "./find-options";
 
 export default async function PurchasingPage() {
@@ -17,8 +17,10 @@ export default async function PurchasingPage() {
       .select("id, created_at, departments(name), requisition_lines(qty, est_unit_price)")
       .eq("status", "pending")
       .order("created_at"),
-    supabase.from("purchase_orders").select("id, po_number, created_at, total, emailed, sent_to, vendors(name)").order("created_at", { ascending: false }).limit(6),
+    supabase.from("purchase_orders").select("id, po_number, status, created_at, total, emailed, sent_to, vendors(name)").order("created_at", { ascending: false }).limit(12),
   ]);
+  const openOrders = (recentPos ?? []).filter((p) => p.status === "sent" || p.status === "partial");
+  const doneOrders = (recentPos ?? []).filter((p) => p.status === "received").slice(0, 5);
 
   // Supplier options found in the background for items not in the catalog.
   const unknownKeys = groups.filter((g) => !g.vendor_id).flatMap((g) => g.lines.map((l) => queryKey(l.description)));
@@ -54,7 +56,13 @@ export default async function PurchasingPage() {
                 <section key={g.vendor_id ?? "none"} className="card" aria-labelledby={`v-${g.vendor_id ?? "none"}`}>
                   <div className="card-head">
                     <div className="stack" style={{ gap: 2 }}>
-                      <h2 id={`v-${g.vendor_id ?? "none"}`}>{g.vendor}</h2>
+                      <div className="row wrap" style={{ gap: 8 }}>
+                        <h2 id={`v-${g.vendor_id ?? "none"}`}>{g.vendor}</h2>
+                        {(() => {
+                          const d = orderDaysLabel(g.orderDays);
+                          return d ? <span className={`pill ${d.due ? "pill-accent" : ""}`}>{d.text}</span> : null;
+                        })()}
+                      </div>
                       <span className="small muted">
                         {g.vendor_id ? (g.email ? `PO goes to ${g.email}` : "Add a vendor email to send POs from here") : "Not in your catalog yet. Find options to compare suppliers and prices."}
                       </span>
@@ -141,21 +149,35 @@ export default async function PurchasingPage() {
               })}
             </section>
             <section className="card card-pad stack">
-              <h2>Recently sent</h2>
-              {(recentPos ?? []).length === 0 && <span className="small muted">No POs yet.</span>}
-              {(recentPos ?? []).map((p) => {
+              <h2>Waiting for delivery</h2>
+              {openOrders.length === 0 && <span className="small muted">No open orders.</span>}
+              {openOrders.map((p) => {
                 const v = p.vendors as unknown as { name: string } | null;
                 return (
-                  <div key={p.id} className="row between small" style={{ alignItems: "flex-start" }}>
-                    <div className="stack" style={{ gap: 0 }}>
-                      <a href={`/purchasing/po/${p.id}`} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 600 }}>PO #{p.po_number} · {v?.name ?? "Vendor"}</a>
-                      <span className="muted">{p.emailed ? `Emailed to ${p.sent_to}` : "Saved, not emailed"}</span>
-                    </div>
-                    <span className="muted">{money(Number(p.total ?? 0))} · {new Date(p.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
-                  </div>
+                  <a key={p.id} href={`/orders/${p.id}`} className="row between small" style={{ textDecoration: "none", color: "inherit", alignItems: "flex-start" }}>
+                    <span className="stack" style={{ gap: 0 }}>
+                      <strong style={{ color: "var(--accent)" }}>PO #{p.po_number} · {v?.name ?? "Vendor"}</strong>
+                      <span className="muted">{p.status === "partial" ? "Partly received" : p.emailed ? `Emailed ${new Date(p.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "Saved, not emailed"}</span>
+                    </span>
+                    <span className="muted">{money(Number(p.total ?? 0))}</span>
+                  </a>
                 );
               })}
             </section>
+            {doneOrders.length > 0 && (
+              <section className="card card-pad stack">
+                <h2>Recently received</h2>
+                {doneOrders.map((p) => {
+                  const v = p.vendors as unknown as { name: string } | null;
+                  return (
+                    <a key={p.id} href={`/orders/${p.id}`} className="row between small" style={{ textDecoration: "none", color: "inherit" }}>
+                      <span>PO #{p.po_number} · {v?.name ?? "Vendor"}</span>
+                      <span className="muted">{money(Number(p.total ?? 0))}</span>
+                    </a>
+                  );
+                })}
+              </section>
+            )}
           </aside>
         </div>
       </main>

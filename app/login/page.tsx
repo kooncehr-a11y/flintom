@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Logo } from "../icons";
@@ -13,6 +13,14 @@ export default function LoginPage() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "error" | "info"; text: string } | null>(null);
+
+  // Invite links open the sign-up form with the invited email filled in.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("signup")) setMode("up");
+    const e = q.get("email");
+    if (e) setEmail(e);
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

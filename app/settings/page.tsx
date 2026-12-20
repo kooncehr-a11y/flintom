@@ -2,14 +2,15 @@ import { Nav } from "../nav";
 import { canApprove, canPurchase, requireUser } from "@/lib/supabase/server";
 import { emailConfigured } from "@/lib/email";
 import { redirect } from "next/navigation";
-import { DepartmentRow, VendorRow } from "./rows";
+import { DepartmentRow, NewVendor, VendorRow } from "./rows";
+import { SettingsTabs } from "./tabs";
 
 export default async function SettingsPage() {
   const { supabase, profile } = await requireUser();
   if (profile.role === "staff") redirect("/new");
   const [{ data: departments }, { data: vendors }, { count }] = await Promise.all([
     supabase.from("departments").select("id, name, monthly_budget, auto_approve_limit").order("name"),
-    supabase.from("vendors").select("id, name, email").order("name"),
+    supabase.from("vendors").select("id, name, email, order_days").order("name"),
     supabase.from("requisitions").select("id", { count: "exact", head: true }).eq("status", "pending"),
   ]);
   const email = emailConfigured();
@@ -22,6 +23,7 @@ export default async function SettingsPage() {
           <span className="eyebrow">Settings</span>
           <h1>Rules and vendors</h1>
         </div>
+        <SettingsTabs current="/settings" role={profile.role} />
 
         <section className="card" aria-labelledby="auto">
           <div className="card-head">
@@ -44,13 +46,14 @@ export default async function SettingsPage() {
         <section className="card" aria-labelledby="vendors">
           <div className="card-head">
             <div className="stack" style={{ gap: 2 }}>
-              <h2 id="vendors">Vendor order emails</h2>
-              <span className="small muted">Where “Email PO” sends each vendor's purchase order.</span>
+              <h2 id="vendors">Vendors</h2>
+              <span className="small muted">Where “Email PO” sends each order, and the days you usually place it. Vendors due today show first in Purchasing.</span>
             </div>
           </div>
           <ul className="lines">
-            {(vendors ?? []).map((v) => <VendorRow key={v.id} vendor={v} canEdit={canPurchase(profile.role)} />)}
+            {(vendors ?? []).map((v) => <VendorRow key={v.id} vendor={{ ...v, order_days: v.order_days ?? [] }} canEdit={canPurchase(profile.role)} />)}
           </ul>
+          {canPurchase(profile.role) && <NewVendor />}
         </section>
 
         <section className="card card-pad stack" aria-labelledby="notify">

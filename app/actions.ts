@@ -281,17 +281,146 @@ export async function updateDepartment(input: z.infer<typeof deptSchema>) {
   return { ok: true as const };
 }
 
-const vendorSchema = z.object({ id: z.string().uuid(), email: z.string().trim().email().max(200).or(z.literal("")) });
+const vendorSchema = z.object({
+  id: z.string().uuid().optional(),
+  name: z.string().trim().min(1).max(80).optional(),
+  email: z.string().trim().email().max(200).or(z.literal("")),
+  order_days: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+});
 
+/** Create a vendor (no id) or update its email / order days. */
 export async function updateVendor(input: z.infer<typeof vendorSchema>) {
   const parsed = vendorSchema.safeParse(input);
   if (!parsed.success) return { error: "That email doesn't look right." };
   const { supabase, profile } = await requireUser();
   if (!canPurchase(profile.role)) return { error: "Only purchasing can change vendors." };
-  const { error } = await supabase.from("vendors").update({ email: parsed.data.email || null }).eq("id", parsed.data.id);
-  if (error) return { error: "Couldn't save." };
+  const d = parsed.data;
+  const fields = { email: d.email || null, ...(d.order_days ? { order_days: [...new Set(d.order_days)].sort() } : {}), ...(d.name ? { name: d.name } : {}) };
+  const { error } = d.id
+    ? await supabase.from("vendors").update(fields).eq("id", d.id)
+    : await supabase.from("vendors").insert({ property_id: profile.property_id, name: d.name ?? "New vendor", ...fields });
+  if (error) return { error: error.code === "23505" ? "A vendor with that name already exists." : "Couldn't save." };
   revalidatePath("/settings");
   revalidatePath("/purchasing");
+  return { ok: true as const };
+}
+
+const itemSchema = z.object({
+  id: z.string().uuid().optional(),
+  name: z.string().trim().min(1).max(200),
+  unit: z.string().trim().min(1).max(40),
+  vendor_id: z.string().uuid().nullable(),
+  last_price: z.number().min(0).max(100000).nullable(),
+});
+
+export async function saveItem(input: z.infer<typeof itemSchema>) {
+  const parsed = itemSchema.safeParse(input);
+  if (!parsed.success) return { error: "Each item needs a name and unit; prices are dollar amounts." };
+  const { supabase, profile } = await requireUser();
+  if (!(canApprove(profile.role) || canPurchase(profile.role))) return { error: "Only managers and purchasing can edit the catalog." };
+  const { id, ...fields } = parsed.data;
+  const { error } = id
+    ? await supabase.from("items").update(fields).eq("id", id)
+    : await supabase.from("items").insert({ property_id: profile.property_id, ...fields });
+  if (error) return { error: error.code === "23505" ? "An item with that name already exists." : "Couldn't save the item." };
+  revalidatePath("/settings/catalog");
+  return { ok: true as const };
+}
+
+const locationSchema = z.object({
+  id: z.string().uuid().optional(),
+  name: z.string().trim().min(1).max(80),
+  department_id: z.string().uuid().nullable(),
+  auto_approve: z.boolean(),
+});
+
+export async function saveLocation(input: z.infer<typeof locationSchema>) {
+  const parsed = locationSchema.safeParse(input);
+  if (!parsed.success) return { error: "Give the location a name." };
+  const { supabase, profile } = await requireUser();
+  if (!canApprove(profile.role)) return { error: "Only managers can set up restock locations." };
+  const { id, ...fields } = parsed.data;
+  const { error } = id
+    ? await supabase.from("locations").update(fields).eq("id", id)
+    : await supabase.from("locations").insert({ property_id: profile.property_id, ...fields });
+  if (error) return { error: error.code === "23505" ? "There's already a location with that name." : "Couldn't save." };
+  revalidatePath("/settings/locations");
+  revalidatePath("/new");
+  return { ok: true as const };
+}
+
+const parSchema = z.object({ location_id: z.string().uuid(), item_id: z.string().uuid(), par: z.number().int().min(0).max(1000) });
+
+/** Set an item's full-stock amount at a location (0 removes it). */
+export async function setPar(input: z.infer<typeof parSchema>) {
+  const parsed = parSchema.safeParse(input);
+  if (!parsed.success) return { error: "Use a whole number." };
+  const { supabase, profile } = await requireUser();
+  if (!canApprove(profile.role)) return { error: "Only managers can change full-stock amounts." };
+  const { location_id, item_id, par } = parsed.data;
+  if (par === 0) {
+    await supabase.from("par_levels").delete().eq("location_id", location_id).eq("item_id", item_id);
+  } else {
+    const { data: max } = await supabase.from("par_levels").select("position").eq("location_id", location_id).order("position", { ascending: false }).limit(1).maybeSingle();
+    const { error } = await supabase
+      .from("par_levels")
+      .upsert({ location_id, item_id, par, position: (max?.position ?? 0) + 1 }, { onConflict: "location_id,item_id", ignoreDuplicates: false });
+    if (error) return { error: "Couldn't save." };
+  }
+  revalidatePath("/settings/locations");
+  revalidatePath("/new");
+  return { ok: true as const };
+}
+
+const roleSchema = z.object({ profile_id: z.string().uuid(), role: z.enum(["staff", "manager", "purchasing", "admin"]) });
+
+export async function setRole(input: z.infer<typeof roleSchema>) {
+  const parsed = roleSchema.safeParse(input);
+  if (!parsed.success) return { error: "Invalid role." };
+  const { supabase, user, profile } = await requireUser();
+  if (profile.role !== "admin") return { error: "Only admins can change roles." };
+  if (parsed.data.profile_id === user.id) return { error: "You can't change your own role." };
+  const { error } = await supabase.from("profiles").update({ role: parsed.data.role }).eq("id", parsed.data.profile_id);
+  if (error) return { error: "Couldn't change the role." };
+  revalidatePath("/settings/team");
+  return { ok: true as const };
+}
+
+const inviteSchema = z.object({ email: z.string().trim().toLowerCase().email().max(200), role: z.enum(["staff", "manager", "purchasing", "admin"]) });
+
+export async function inviteUser(input: z.infer<typeof inviteSchema>) {
+  const parsed = inviteSchema.safeParse(input);
+  if (!parsed.success) return { error: "That email doesn't look right." };
+  const { supabase, user, profile } = await requireUser();
+  if (profile.role !== "admin") return { error: "Only admins can invite people." };
+  const { email, role } = parsed.data;
+  const { error } = await supabase.from("invites").insert({ property_id: profile.property_id, email, role, invited_by: user.id });
+  if (error) return { error: error.code === "23505" ? "That person was already invited." : "Couldn't create the invite." };
+  const link = `${siteUrl()}/login?signup=1&email=${encodeURIComponent(email)}`;
+  let emailed = false;
+  if (emailConfigured()) {
+    const res = await sendEmail({
+      to: email,
+      replyTo: user.email ?? undefined,
+      subject: `${profile.full_name ?? "Your team"} invited you to Flintom Reqs`,
+      html: emailLayout(
+        "You're invited to Flintom Reqs",
+        `<p style="margin:0">${esc(profile.full_name ?? "A teammate")} added you as <strong>${esc(role)}</strong>. Create your account with this email address to join.</p>`,
+        { label: "Create my account", url: link },
+      ),
+    });
+    emailed = res.sent;
+  }
+  revalidatePath("/settings/team");
+  return { ok: true as const, emailed, link };
+}
+
+export async function revokeInvite(id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return { error: "Invalid invite." };
+  const { supabase, profile } = await requireUser();
+  if (profile.role !== "admin") return { error: "Only admins can do this." };
+  await supabase.from("invites").delete().eq("id", id).is("accepted_at", null);
+  revalidatePath("/settings/team");
   return { ok: true as const };
 }
 
@@ -349,4 +478,79 @@ export async function adoptSourcingOption(input: z.infer<typeof adoptSchema>) {
 
   revalidatePath("/purchasing");
   return { ok: true as const };
+}
+
+const receiptSchema = z.object({
+  po_id: z.string().uuid(),
+  rows: z.array(z.object({ ids: z.array(z.object({ id: z.string().uuid(), qty: z.number() })).min(1), received: z.number().min(0).max(100000) })).min(1).max(500),
+});
+
+/** Record what arrived. Received counts are spread over the request lines behind each row, in order. */
+export async function saveReceipt(input: z.infer<typeof receiptSchema>) {
+  const parsed = receiptSchema.safeParse(input);
+  if (!parsed.success) return { error: "Check the counts." };
+  const { supabase, profile } = await requireUser();
+  if (profile.role === "staff") return { error: "Only purchasing and managers can receive orders." };
+  const now = new Date().toISOString();
+  let short = false;
+
+  for (const row of parsed.data.rows) {
+    let left = row.received;
+    const ordered = row.ids.reduce((s, l) => s + l.qty, 0);
+    if (row.received < ordered) short = true;
+    for (let i = 0; i < row.ids.length; i++) {
+      const l = row.ids[i]!;
+      const give = i === row.ids.length - 1 ? left : Math.min(left, l.qty);
+      left -= give;
+      const { error } = await supabase
+        .from("requisition_lines")
+        .update({ received_qty: give, received_at: now })
+        .eq("id", l.id)
+        .eq("po_id", parsed.data.po_id);
+      if (error) return { error: "Couldn't save the counts." };
+    }
+  }
+  const status = short ? "partial" : "received";
+  await supabase.from("purchase_orders").update({ status, received_at: now }).eq("id", parsed.data.po_id);
+  revalidatePath(`/orders/${parsed.data.po_id}`);
+  revalidatePath("/purchasing");
+  return { ok: true as const, status };
+}
+
+const invoiceSchema = z.object({
+  po_id: z.string().uuid(),
+  invoice_number: z.string().max(60).nullable(),
+  invoice_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  total: z.number().nullable(),
+  lines: z.array(z.object({ text: z.string().max(200), qty: z.number(), unit_price: z.number(), line_total: z.number(), po_key: z.string().max(300).nullable() })).max(200),
+  flags: z.array(z.object({ kind: z.string().max(30), message: z.string().max(300), po_key: z.string().max(300).optional() })).max(200),
+  approve: z.boolean(),
+  update_prices: z.array(z.object({ item_id: z.string().uuid(), price: z.number().positive().max(100000) })).max(200),
+});
+
+/** Save a checked invoice; optionally approve it and update catalog prices to what was billed. */
+export async function saveInvoice(input: z.infer<typeof invoiceSchema>) {
+  const parsed = invoiceSchema.safeParse(input);
+  if (!parsed.success) return { error: "Couldn't save that invoice." };
+  const { supabase, user, profile } = await requireUser();
+  if (profile.role === "staff") return { error: "Only purchasing and managers can do this." };
+  const d = parsed.data;
+  const status = d.approve ? "approved" : d.flags.length ? "flagged" : "matched";
+  const { error } = await supabase.from("invoices").insert({
+    property_id: profile.property_id,
+    po_id: d.po_id,
+    invoice_number: d.invoice_number,
+    invoice_date: d.invoice_date,
+    total: d.total,
+    lines: d.lines,
+    flags: d.flags,
+    status,
+    created_by: user.id,
+  });
+  if (error) return { error: "Couldn't save that invoice." };
+  for (const u of d.update_prices) {
+    await supabase.from("items").update({ last_price: u.price }).eq("id", u.item_id);
+  }
+  revalidatePath(`/orders/${d.po_id}`);
+  return { ok: true as const, status };
 }

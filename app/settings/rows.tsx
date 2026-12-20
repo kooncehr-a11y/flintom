@@ -40,23 +40,44 @@ export function DepartmentRow({ dept, canEdit }: { dept: { id: string; name: str
   );
 }
 
-export function VendorRow({ vendor, canEdit }: { vendor: { id: string; name: string; email: string | null }; canEdit: boolean }) {
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export function VendorRow({ vendor, canEdit }: { vendor: { id: string; name: string; email: string | null; order_days: number[] }; canEdit: boolean }) {
   const [email, setEmail] = useState(vendor.email ?? "");
+  const [days, setDays] = useState<number[]>(vendor.order_days);
   const [pending, start] = useTransition();
   const toast = useToast();
-  const dirty = email !== (vendor.email ?? "");
+  const dirty = email !== (vendor.email ?? "") || days.join() !== [...vendor.order_days].sort().join();
   return (
-    <li style={{ flexWrap: "wrap" }}>
-      <strong style={{ minWidth: 160 }}>{vendor.name}</strong>
-      <div className="row" style={{ gap: 8, flex: 1, minWidth: 240 }}>
-        <input type="email" aria-label={`${vendor.name} order email`} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="orders@vendor.com" disabled={!canEdit} />
+    <li style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
+      <strong>{vendor.name}</strong>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <input type="email" aria-label={`${vendor.name} order email`} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="orders@vendor.com" disabled={!canEdit} style={{ flex: "1 1 220px" }} />
+        <div className="row" role="group" aria-label={`${vendor.name} order days`} style={{ gap: 4, flexWrap: "wrap" }}>
+          {DAYS.map((d, i) => {
+            const on = days.includes(i);
+            return (
+              <button
+                key={d}
+                type="button"
+                className={`btn btn-sm ${on ? "btn-primary" : ""}`}
+                aria-pressed={on}
+                disabled={!canEdit}
+                style={{ minWidth: 44 }}
+                onClick={() => setDays((ds) => (on ? ds.filter((x) => x !== i) : [...ds, i].sort()))}
+              >
+                {d}
+              </button>
+            );
+          })}
+        </div>
         {canEdit && (
           <button
             className="btn"
             disabled={!dirty || pending}
             onClick={() =>
               start(async () => {
-                const res = await updateVendor({ id: vendor.id, email });
+                const res = await updateVendor({ id: vendor.id, email, order_days: days });
                 toast("error" in res && res.error ? res.error : `${vendor.name} saved`, { kind: "error" in res && res.error ? "error" : "ok" });
               })
             }
@@ -66,5 +87,35 @@ export function VendorRow({ vendor, canEdit }: { vendor: { id: string; name: str
         )}
       </div>
     </li>
+  );
+}
+
+export function NewVendor() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [pending, start] = useTransition();
+  const toast = useToast();
+  return (
+    <div className="card-foot">
+      <div className="row wrap" style={{ gap: 8 }}>
+        <input aria-label="New vendor name" value={name} onChange={(e) => setName(e.target.value)} placeholder="New vendor name" style={{ flex: "1 1 180px" }} />
+        <input type="email" aria-label="New vendor email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="orders@vendor.com" style={{ flex: "1 1 200px" }} />
+        <button
+          className="btn"
+          disabled={!name.trim() || pending}
+          onClick={() =>
+            start(async () => {
+              const res = await updateVendor({ name, email, order_days: [] });
+              if ("error" in res && res.error) return toast(res.error, { kind: "error" });
+              toast(`${name} added`);
+              setName("");
+              setEmail("");
+            })
+          }
+        >
+          Add vendor
+        </button>
+      </div>
+    </div>
   );
 }

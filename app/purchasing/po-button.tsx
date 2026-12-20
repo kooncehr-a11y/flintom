@@ -19,8 +19,8 @@ export function PoButton({ vendorId, vendor, vendorEmail, lineIds, emailReady }:
       if (!("ok" in res)) return;
       if (res.emailed) toast(`PO #${res.poNumber} emailed to ${res.sentTo}`);
       else toast(res.emailNote ?? `PO #${res.poNumber} saved`, { kind: res.emailNote ? "error" : "ok" });
-      window.open(`/purchasing/po/${res.poId}`, "_blank", "noopener");
       setOpen(false);
+      window.location.href = `/orders/${res.poId}`;
     });
   }
 
