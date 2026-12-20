@@ -471,7 +471,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial }: { locat
             <div className="stack" style={{ gap: 2 }}>
               <strong>Snap the whole shelf</strong>
               <span className="small muted">
-                {location ? "Front on, everything in frame. Claude counts it against full stock." : "Front on, everything in frame, empty spots included. Claude sees what's missing."}
+                {location ? "Front on, everything in frame. Claude counts it against full stock." : "Stand back and shoot a little from above, so the shelf floor in front of each item shows. Claude sees what's missing."}
               </span>
             </div>
           </>
