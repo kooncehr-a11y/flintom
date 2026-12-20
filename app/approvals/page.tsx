@@ -1,4 +1,5 @@
-import { Nav } from "../nav";
+import { EmptyState, Nav } from "../nav";
+import { InboxIcon } from "../icons";
 import { canApprove, requireUser } from "@/lib/supabase/server";
 import { ApprovalCard, type PendingReq } from "./approval-card";
 
@@ -75,9 +76,16 @@ export default async function ApprovalsPage() {
     <>
       <Nav current="/approvals" name={profile.full_name ?? "You"} role={profile.role} pendingCount={reqs.length} />
       <main className="shell narrow">
-        <h1>Approvals</h1>
+        <div className="page-head">
+          <span className="eyebrow">Approvals</span>
+          <h1>{reqs.length ? `${reqs.length} waiting on you` : "You're all caught up"}</h1>
+        </div>
         {!canApprove(profile.role) && <p className="muted">You can see requests here. Managers approve them.</p>}
-        {reqs.length === 0 && <div className="card card-pad muted">Nothing waiting. New requests show up here.</div>}
+        {reqs.length === 0 && (
+          <EmptyState icon={<InboxIcon size={24} />} title="Nothing to approve">
+            New rec sheets show up here. Restocks up to full skip this step.
+          </EmptyState>
+        )}
         {reqs.map((r) => <ApprovalCard key={r.id} req={r} canDecide={canApprove(profile.role)} />)}
       </main>
     </>

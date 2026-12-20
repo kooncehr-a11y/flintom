@@ -5,7 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
 
-const MODEL = "claude-sonnet-5-5";
+// Fast model first; the stronger one only when the fast read is unsure.
+const FAST_MODEL = "claude-haiku-5-5";
+const STRONG_MODEL = "claude-sonnet-5-5";
 const MAX_IMAGE_BYTES = 4_000_000;
 
 const bodySchema = z.object({
@@ -55,6 +57,21 @@ function jsonOutput<T>(msg: Anthropic.Message): T {
 }
 
 async function readRecSheet(supabase: Supa, anthropic: Anthropic, image: string, media_type: Media) {
+  let first;
+  try {
+    first = await readRecSheetWith(FAST_MODEL, supabase, anthropic, image, media_type);
+  } catch (e) {
+    console.warn("parse: fast model failed, using strong model", e);
+    return { ...(await readRecSheetWith(STRONG_MODEL, supabase, anthropic, image, media_type)), model: "strong" };
+  }
+  const unsure = first.lines.filter((l) => !l.confident).length;
+  if (first.lines.length === 0 || unsure / first.lines.length > 0.34) {
+    return { ...(await readRecSheetWith(STRONG_MODEL, supabase, anthropic, image, media_type)), model: "strong" };
+  }
+  return { ...first, model: "fast" };
+}
+
+async function readRecSheetWith(model: string, supabase: Supa, anthropic: Anthropic, image: string, media_type: Media) {
   const [{ data: items }, { data: departments }] = await Promise.all([
     supabase.from("items").select("id, name, unit").order("name"),
     supabase.from("departments").select("id, name").order("name"),
@@ -63,10 +80,11 @@ async function readRecSheet(supabase: Supa, anthropic: Anthropic, image: string,
   const depts = (departments ?? []).map((d, n) => `${n}: ${d.name}`).join("\n");
 
   const msg = await anthropic.messages.create({
-    model: MODEL,
+    model,
     max_tokens: 2000,
     output_config: {
-      effort: "low",
+      // Not every model takes an effort setting; only send it to the one we know accepts it.
+      ...(model === STRONG_MODEL ? { effort: "low" as const } : {}),
       format: {
         type: "json_schema",
         schema: {
@@ -140,6 +158,20 @@ async function readRecSheet(supabase: Supa, anthropic: Anthropic, image: string,
 }
 
 async function countShelf(supabase: Supa, anthropic: Anthropic, image: string, media_type: Media, locationId: string) {
+  let first;
+  try {
+    first = await countShelfWith(FAST_MODEL, supabase, anthropic, image, media_type, locationId);
+  } catch (e) {
+    console.warn("parse: fast model failed, using strong model", e);
+    return { ...(await countShelfWith(STRONG_MODEL, supabase, anthropic, image, media_type, locationId)), model: "strong" };
+  }
+  if (first.counts.filter((c) => !c.confident).length > 1) {
+    return { ...(await countShelfWith(STRONG_MODEL, supabase, anthropic, image, media_type, locationId)), model: "strong" };
+  }
+  return { ...first, model: "fast" };
+}
+
+async function countShelfWith(model: string, supabase: Supa, anthropic: Anthropic, image: string, media_type: Media, locationId: string) {
   const { data: pars } = await supabase
     .from("par_levels")
     .select("par, position, items(id, name)")
@@ -152,10 +184,11 @@ async function countShelf(supabase: Supa, anthropic: Anthropic, image: string, m
   });
 
   const msg = await anthropic.messages.create({
-    model: MODEL,
+    model,
     max_tokens: 1000,
     output_config: {
-      effort: "low",
+      // Not every model takes an effort setting; only send it to the one we know accepts it.
+      ...(model === STRONG_MODEL ? { effort: "low" as const } : {}),
       format: {
         type: "json_schema",
         schema: {

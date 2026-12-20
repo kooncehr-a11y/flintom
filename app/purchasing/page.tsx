@@ -1,5 +1,6 @@
-import { Nav } from "../nav";
-import { markPoSent } from "../actions";
+import { EmptyState, Nav } from "../nav";
+import { PoButton } from "./po-button";
+import { CartIcon, DownloadIcon } from "../icons";
 import { canPurchase, requireUser } from "@/lib/supabase/server";
 import { money } from "@/lib/format";
 import { combine, loadOrderSheet } from "./data";
@@ -26,12 +27,13 @@ export default async function PurchasingPage() {
       <main className="shell">
         <div className="row between wrap" style={{ alignItems: "flex-end" }}>
           <div className="stack" style={{ gap: 4 }}>
+            <span className="eyebrow">Purchasing</span>
             <h1>Ready to order</h1>
             <p className="muted small">
               {groups.length ? `${groups.length} vendor order${groups.length === 1 ? "" : "s"} · est. ${money(grand)}` : "Nothing approved yet."}
             </p>
           </div>
-          {groups.length > 0 && <a className="btn" href="/purchasing/export">Download sheet (CSV, opens in Excel or Google Sheets)</a>}
+          {groups.length > 0 && <a className="btn" href="/purchasing/export"><DownloadIcon size={18} />Download sheet</a>}
         </div>
 
         <div className="row wrap" style={{ alignItems: "flex-start", gap: 20 }}>
@@ -47,13 +49,7 @@ export default async function PurchasingPage() {
                         {g.vendor_id ? (g.email ? `PO goes to ${g.email}` : "Add a vendor email to send POs from here") : "Not in your catalog yet. Find options to compare suppliers and prices."}
                       </span>
                     </div>
-                    {allowed && g.vendor_id && (
-                      <form action={markPoSent}>
-                        <input type="hidden" name="vendor_id" value={g.vendor_id} />
-                        {g.lines.map((l) => <input key={l.id} type="hidden" name="line_id" value={l.id} />)}
-                        <button className="btn btn-primary">Mark PO as sent</button>
-                      </form>
-                    )}
+                    {allowed && g.vendor_id && <PoButton vendorId={g.vendor_id} vendor={g.vendor} lineIds={g.lines.map((l) => l.id)} />}
                   </div>
                   {!g.vendor_id ? (
                     <ul className="lines">
@@ -103,7 +99,11 @@ export default async function PurchasingPage() {
                 </section>
               );
             })}
-            {!groups.length && <div className="card card-pad muted">Approved requests and restocks land here, grouped by vendor.</div>}
+            {!groups.length && (
+              <EmptyState icon={<CartIcon size={24} />} title="Nothing to order yet">
+                Approved requests and restocks land here, grouped into one order per vendor.
+              </EmptyState>
+            )}
           </div>
 
           <aside className="stack" style={{ flex: "1 1 260px", gap: 12 }}>

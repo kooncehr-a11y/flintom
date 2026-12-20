@@ -1,17 +1,27 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { ToastProvider } from "./toast";
 
 export const metadata: Metadata = {
   title: "Flintom Reqs",
-  description: "Paper rec sheets and restock photos to approved vendor orders.",
+  description: "Rec sheets and restock photos to approved vendor orders.",
+  applicationName: "Flintom Reqs",
+  appleWebApp: { capable: true, title: "Reqs", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#ffffff",
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <ToastProvider>{children}</ToastProvider>
+      </body>
     </html>
   );
 }

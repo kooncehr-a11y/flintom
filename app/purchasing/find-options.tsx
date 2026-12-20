@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import { adoptSourcingOption } from "../actions";
 import { money } from "@/lib/format";
+import { useToast } from "../toast";
+import { SearchIcon } from "../icons";
 import type { SourcingOption } from "../api/find-options/route";
 
 export function FindOptions({ description, qty, unit, lineIds }: { description: string; qty: number; unit: string | null; lineIds: string[] }) {
@@ -13,6 +15,7 @@ export function FindOptions({ description, qty, unit, lineIds }: { description: 
   const [error, setError] = useState<string | null>(null);
   const [itemName, setItemName] = useState(description);
   const [saving, start] = useTransition();
+  const toast = useToast();
 
   async function search() {
     setError(null);
@@ -46,14 +49,15 @@ export function FindOptions({ description, qty, unit, lineIds }: { description: 
         seller: o.seller,
         url: o.url,
       });
-      if ("error" in res && res.error) setError(res.error);
+      if ("error" in res && res.error) return setError(res.error);
+      toast(`Added ${itemName.trim() || description} from ${o.seller} to your catalog`);
     });
   }
 
   if (state === "idle") {
     return (
       <div className="stack" style={{ gap: 6 }}>
-        <button className="btn" onClick={search}>Find options</button>
+        <button className="btn" onClick={search}><SearchIcon size={18} />Find options</button>
         {error && <p className="error" role="alert">{error}</p>}
       </div>
     );

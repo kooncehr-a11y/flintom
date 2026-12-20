@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { decideRequisition } from "../actions";
 import { money } from "@/lib/format";
+import { useToast } from "../toast";
 
 export type PendingReq = {
   id: string;
@@ -22,6 +23,8 @@ export function ApprovalCard({ req, canDecide }: { req: PendingReq; canDecide: b
   const [qtys, setQtys] = useState<Record<string, number>>(Object.fromEntries(req.lines.map((l) => [l.id, l.qty])));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [gone, setGone] = useState<null | "approved" | "denied">(null);
+  const toast = useToast();
 
   const total = req.lines.reduce((s, l) => s + (qtys[l.id] ?? 0) * (l.price ?? 0), 0);
   const itemCount = req.lines.filter((l) => (qtys[l.id] ?? 0) > 0).length;
@@ -33,11 +36,20 @@ export function ApprovalCard({ req, canDecide }: { req: PendingReq; canDecide: b
 
   function decide(decision: "approved" | "denied") {
     setError(null);
+    setGone(decision); // hide right away; put it back if the save fails
     start(async () => {
       const res = await decideRequisition({ requisition_id: req.id, decision, qtys });
-      if ("error" in res && res.error) setError(res.error);
+      if ("error" in res && res.error) {
+        setGone(null);
+        setError(res.error);
+        toast(res.error, { kind: "error" });
+        return;
+      }
+      toast(decision === "approved" ? `Approved · ${req.department} is on the order sheet` : "Request denied");
     });
   }
+
+  if (gone) return null;
 
   return (
     <section className="card" aria-labelledby={`req-${req.id}`}>
@@ -91,7 +103,7 @@ export function ApprovalCard({ req, canDecide }: { req: PendingReq; canDecide: b
       </ul>
 
       {canDecide && (
-        <div className="card-pad stack" style={{ borderTop: "1px solid var(--line)" }}>
+        <div className="card-foot">
           <button className="btn btn-primary btn-block" disabled={pending || itemCount === 0} onClick={() => decide("approved")}>
             {pending ? "Saving…" : "Approve and send to purchasing"}
           </button>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { Logo } from "../icons";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -44,7 +45,7 @@ export default function LoginPage() {
   return (
     <main className="shell narrow" style={{ paddingTop: 48 }}>
       <div className="stack" style={{ gap: 4 }}>
-        <span className="small muted">Flintom Reqs</span>
+        <span className="row" style={{ gap: 10, marginBottom: 8 }}><Logo size={36} /><strong>Flintom Reqs</strong></span>
         <h1>{mode === "in" ? "Sign in" : "Create an account"}</h1>
         <p className="muted small">Rec sheets and restock photos to approved vendor orders.</p>
       </div>
