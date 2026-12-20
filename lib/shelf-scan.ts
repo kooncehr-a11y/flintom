@@ -38,7 +38,7 @@ const schema = {
               additionalProperties: false,
               properties: {
                 kind: { type: "string", enum: ["product", "gap"] },
-                label: { type: "string", description: "product: brand, product, variety/flavor, size as printed. gap: 'gap'" },
+                label: { type: "string", description: "product: brand, product, variety/flavor, size as printed. Never add where it is (no 'second row', 'left', 'front'); the same product always gets exactly the same label. gap: 'gap'" },
                 index: { type: ["integer", "null"], description: "product: number from the known list if it is that product, else null" },
                 units: { type: "integer", description: "product: units of it visible in this spot, counted one by one. gap: 0" },
                 fits: { type: "integer", description: "gap: how many units of its owner fit in it. product: 0" },
@@ -65,6 +65,10 @@ function instructions(known: Known[], knownAreTheList: boolean) {
     "- gap: empty space on the shelf. Its owner is the product whose spot it is: the same product beside it in that row, " +
     "or in front of/behind it in that column. fits = how many units of the owner would fit (gap width divided by that product's width, " +
     "and depth where the shelf is visibly deeper than what's stocked). A gap with no clear owner (a divider, deliberately clear space) gets owner null and fits 0.\n" +
+    "Grids: when units are set out in a grid (rows and columns on a table, display, tray or shelf), full is every grid position. " +
+    "Record each row as a shelf (1 = the row farthest from the camera or at the top of the photo), and every empty grid position as a gap of fits 1 " +
+    "owned by the product in that grid. Spacing that matches the neighbors is a grid position even if a whole row or column is partly empty.\n" +
+    "The same product appearing in several rows or shelves is ONE product with the same label each time; its counts add up.\n" +
     "Rules: each unit is counted once. Different flavors, varieties and sizes of the same brand are different products. " +
     "Use the close-ups to read labels and count; use the whole photo to know which shelf a close-up shows, and don't count the overlap between close-ups twice. " +
     "Never count what you can't see and never invent products. A product with only one or two left still gets its own segment. " +
@@ -89,7 +93,14 @@ async function scanOnce(anthropic: Anthropic, content: Anthropic.ContentBlockPar
   return JSON.parse(text) as ScanOut;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
+const POSITION = /\b(first|second|third|fourth|fifth|top|bottom|middle|front|back|rear|left|right|center|centre|upper|lower|row|rows|shelf|column|col|side|end|edge)\b/g;
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, " ")
+    .replace(POSITION, " ")
+    .replace(/[^a-z0-9%]+/g, " ")
+    .trim();
 
 /** Add up one scan: units per product, and gap space credited to the product whose spot it is. */
 function tally(out: ScanOut): Map<string, Tally> {
