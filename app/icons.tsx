@@ -59,3 +59,21 @@ export const HomeIcon = ({ size }: P) => (
 export const ListIcon = ({ size }: P) => (
   <svg {...base(size)}><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg>
 );
+export const PlusIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M12 5v14M5 12h14" /></svg>
+);
+export const TruckIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01" /></svg>
+);
+export const AlertIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M12 9v4M12 17h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
+);
+export const BoxIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" /></svg>
+);
+export const ShelfSmIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M4 4v16M20 4v16M4 10h16M4 16h16" /></svg>
+);
+export const CheckIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="m5 12 5 5L20 7" /></svg>
+);

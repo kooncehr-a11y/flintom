@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { canApprove, canPurchase, type Role } from "@/lib/supabase/server";
+import { canApprove, canPurchase, createClient, type Role } from "@/lib/supabase/server";
 import { signOut } from "./actions";
-import { CameraIcon, CartIcon, ChartIcon, GearIcon, HomeIcon, InboxIcon, ListIcon, Logo } from "./icons";
+import { BoxIcon, CameraIcon, CartIcon, ChartIcon, GearIcon, HomeIcon, InboxIcon, ListIcon, Logo, PlusIcon, ShelfSmIcon } from "./icons";
 
 type NavLink = { href: string; label: string; icon: React.ReactNode; badge?: number };
 
@@ -10,11 +10,13 @@ type NavLink = { href: string; label: string; icon: React.ReactNode; badge?: num
  * Computer: a sidebar with the whole dashboard (approvals, purchasing, insights, settings).
  * Phone: a short tab bar for what happens on the floor (take a photo, see your requests, quick approvals).
  */
-export function Nav({ current, name, role, pendingCount }: { current: string; name: string; role: Role; pendingCount?: number }) {
+export async function Nav({ current, name, role, pendingCount }: { current: string; name: string; role: Role; pendingCount?: number }) {
+  const supabase = await createClient();
+  const { data: property } = await supabase.from("properties").select("name").maybeSingle();
+  const propertyName = property?.name ?? "Your property";
   const office = role !== "staff";
   const desk: NavLink[] = [
     ...(office ? [{ href: "/dashboard", label: "Overview", icon: <HomeIcon /> }] : []),
-    { href: "/new", label: "New request", icon: <CameraIcon /> },
     { href: "/my", label: "My requests", icon: <ListIcon /> },
     ...(canApprove(role) ? [{ href: "/approvals", label: "Approvals", icon: <InboxIcon />, badge: pendingCount || 0 }] : []),
     ...(canPurchase(role) || role === "manager" ? [{ href: "/purchasing", label: "Purchasing", icon: <CartIcon /> }] : []),
@@ -27,15 +29,30 @@ export function Nav({ current, name, role, pendingCount }: { current: string; na
     ...(office ? [{ href: "/dashboard", label: "Dashboard", icon: <HomeIcon /> }] : []),
   ];
   const isCurrent = (href: string) => current === href || (href !== "/" && current.startsWith(href + "/"));
+  const setup: NavLink[] = office
+    ? [
+        { href: "/settings/catalog", label: "Catalog", icon: <BoxIcon /> },
+        { href: "/settings/locations", label: "Restock spots", icon: <ShelfSmIcon /> },
+      ]
+    : [];
+  const titles: Record<string, string> = {
+    "/dashboard": "Overview", "/new": "New request", "/my": "My requests", "/approvals": "Approvals", "/purchasing": "Purchasing",
+    "/insights": "Insights", "/settings": "Settings",
+  };
+  const title = Object.entries(titles).find(([h]) => isCurrent(h))?.[1] ?? (current.startsWith("/orders") ? "Order" : "");
 
   return (
     <>
       {/* Computer */}
       <aside className="sidebar" aria-label="Main">
-        <Link href={office ? "/dashboard" : "/new"} className="brand sidebar-brand">
-          <Logo />
-          <span>Flintom Reqs</span>
+        <Link href={office ? "/dashboard" : "/new"} className="workspace">
+          <span className="ws-mark" aria-hidden="true">{initials(propertyName)}</span>
+          <span className="ws-text">
+            <span className="ws-name">{propertyName}</span>
+            <span className="ws-sub">Flintom Reqs</span>
+          </span>
         </Link>
+        <Link href="/new" className="btn btn-primary side-new"><PlusIcon size={16} /> New request</Link>
         <nav className="side-nav">
           {desk.map((l) => (
             <Link key={l.href} href={l.href} aria-current={isCurrent(l.href) ? "page" : undefined}>
@@ -45,9 +62,22 @@ export function Nav({ current, name, role, pendingCount }: { current: string; na
             </Link>
           ))}
         </nav>
+        {setup.length > 0 && (
+          <>
+            <div className="side-section">Setup</div>
+            <nav className="side-nav" aria-label="Setup">
+              {setup.map((l) => (
+                <Link key={l.href} href={l.href} aria-current={isCurrent(l.href) ? "page" : undefined}>
+                  <span className="side-icon">{l.icon}</span>
+                  <span className="side-label">{l.label}</span>
+                </Link>
+              ))}
+            </nav>
+          </>
+        )}
         <div className="side-foot">
           {office && (
-            <Link href="/settings" className="side-link" aria-current={isCurrent("/settings") ? "page" : undefined}>
+            <Link href="/settings" className="side-link" aria-current={current === "/settings" ? "page" : undefined}>
               <span className="side-icon"><GearIcon size={18} /></span>
               <span className="side-label">Settings</span>
             </Link>
@@ -64,6 +94,20 @@ export function Nav({ current, name, role, pendingCount }: { current: string; na
           </div>
         </div>
       </aside>
+      <div className="deskbar">
+        <div className="crumbs">
+          <span>{propertyName}</span>
+          {title && (
+            <>
+              <span className="sep">/</span>
+              <strong>{title}</strong>
+            </>
+          )}
+        </div>
+        {canApprove(role) && (pendingCount ?? 0) > 0 && (
+          <Link href="/approvals" className="pill pill-warn">{pendingCount} waiting for approval</Link>
+        )}
+      </div>
 
       {/* Phone */}
       <header className="topbar">
