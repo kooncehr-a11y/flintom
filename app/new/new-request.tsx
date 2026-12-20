@@ -307,6 +307,7 @@ function Restock({ locations }: { locations: Location[] }) {
   const [locationId, setLocationId] = useState(locations[0]?.id ?? "");
   const location = locations.find((l) => l.id === locationId);
   const [counts, setCounts] = useState<Record<string, { count: number; confident: boolean }> | null>(null);
+  const [unlisted, setUnlisted] = useState<string[]>([]);
   const [preview, setPreview] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -337,6 +338,7 @@ function Restock({ locations }: { locations: Location[] }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Couldn't read that photo.");
+      setUnlisted(Array.isArray(data.unlisted) ? data.unlisted : []);
       setCounts(Object.fromEntries(data.counts.map((c: { item_id: string; count: number; confident: boolean }) => [c.item_id, { count: c.count, confident: c.confident }])));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't read that photo.");
@@ -400,6 +402,11 @@ function Restock({ locations }: { locations: Location[] }) {
       {counts && (
         <div className="card">
           <div className="card-head"><span className="small muted">Counted from your photo. Fix any count with − / +.</span></div>
+          {unlisted.length > 0 && (
+            <p className="warn small" style={{ margin: "12px 16px 4px" }}>
+              Also in the photo, but not on this spot's list: {unlisted.join("; ")}. Add it in Settings → Restock spots if it belongs here.
+            </p>
+          )}
           <ul className="lines">
             {rows.map((r) => (
               <li key={r.item_id} className={r.confident ? undefined : "flag"}>
