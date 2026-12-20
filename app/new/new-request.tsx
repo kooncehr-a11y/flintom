@@ -233,6 +233,8 @@ function Requisition({ mode, departments, items, onShelfPhoto, initialFile, onUs
                 <CameraIcon size={18} />
                 {preview ? "Retake" : "Take photo"}
               </label>
+            <input type="file" accept="image/*" className="sr-only" id="rec-photo-pick" onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+            <label htmlFor="rec-photo-pick" className="btn btn-ghost btn-sm">Choose photo</label>
             </>
           )}
         </div>
@@ -487,7 +489,11 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
               : "No full photo yet. Right after it's fully stocked, snap it once. Every count after that is a straight comparison."}
           </span>
           <input type="file" accept="image/*" capture="environment" className="sr-only" id="full-photo" onChange={(e) => { onFullPhoto(e.target.files?.[0]); e.target.value = ""; }} />
-          <label htmlFor="full-photo" className="btn btn-sm">{savingFull ? "Saving…" : location.full_photo_at ? "Retake full photo" : "Take full photo"}</label>
+          <div className="row" style={{ gap: 6 }}>
+            <label htmlFor="full-photo" className="btn btn-sm">{savingFull ? "Saving…" : location.full_photo_at ? "Retake full photo" : "Take full photo"}</label>
+            <input type="file" accept="image/*" className="sr-only" id="full-photo-pick" onChange={(e) => { onFullPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+            <label htmlFor="full-photo-pick" className="btn btn-ghost btn-sm">Choose photo</label>
+          </div>
         </div>
       )}
 
@@ -529,6 +535,8 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
               <CameraIcon size={18} />
               {preview ? "Retake" : "Take photo"}
             </label>
+            <input type="file" accept="image/*" className="sr-only" id="shelf-photo-pick" onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+            <label htmlFor="shelf-photo-pick" className="btn btn-ghost btn-sm">Choose photo</label>
           </>
         )}
       </div>
