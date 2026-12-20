@@ -75,7 +75,7 @@ export function ApprovalCard({ req, canDecide }: { req: PendingReq; canDecide: b
         )}
         {flags.length > 0 && (
           <div className="warn stack" style={{ gap: 6 }}>
-            <strong className="small" style={{ textTransform: "uppercase", letterSpacing: ".04em" }}>Worth a look</strong>
+            <strong>Worth a look</strong>
             {flags.map((f) => <span key={f} className="small">{f}</span>)}
           </div>
         )}

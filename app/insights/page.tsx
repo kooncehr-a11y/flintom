@@ -25,8 +25,8 @@ function Bars({ rows, empty }: { rows: Bar[]; empty: string }) {
                 {money(r.value)}{r.limit != null ? ` of ${money(r.limit)}` : ""}{r.note ? ` · ${r.note}` : ""}
               </span>
             </div>
-            <div style={{ position: "relative", height: 10, background: "var(--line-soft)", borderRadius: 4 }}>
-              <div style={{ width: `${(r.value / max) * 100}%`, height: "100%", background: over ? "#b54708" : "var(--accent)", borderRadius: 4 }} />
+            <div style={{ position: "relative", height: 10, background: "var(--line-soft)", borderRadius: 0 }}>
+              <div style={{ width: `${(r.value / max) * 100}%`, height: "100%", background: over ? "var(--bad)" : "var(--accent)", borderRadius: 0 }} />
               {r.limit != null && <div aria-hidden="true" style={{ position: "absolute", top: -3, bottom: -3, left: `calc(${(r.limit / max) * 100}% - 1px)`, width: 2, background: "var(--ink-2)" }} />}
             </div>
           </div>
@@ -129,8 +129,7 @@ export default async function InsightsPage() {
       <Nav current="/insights" name={profile.full_name ?? "You"} role={profile.role} pendingCount={count ?? 0} />
       <main className="shell">
         <div className="page-head">
-          <span className="eyebrow">Insights</span>
-          <h1>{money(monthTotal)} approved this month</h1>
+                    <h1>{money(monthTotal)} approved this month</h1>
           <p className="small muted">Estimated from approved requests at catalog prices. Invoices may differ.</p>
         </div>
 
@@ -143,7 +142,7 @@ export default async function InsightsPage() {
           ].map((t) => (
             <div key={t.k} className="card card-pad stack" style={{ gap: 2 }}>
               <span className="small muted">{t.k}</span>
-              <strong style={{ fontSize: 26, fontVariantNumeric: "tabular-nums" }}>{t.v}</strong>
+              <strong style={{ fontSize: 34, fontWeight: 800, fontStretch: "75%", lineHeight: 1.05 }}>{t.v}</strong>
               <span className="small muted">{t.sub}</span>
             </div>
           ))}
@@ -157,7 +156,7 @@ export default async function InsightsPage() {
                 const max = Math.max(1, ...byMonth.map((x) => x.value));
                 return (
                   <div key={m.label} className="stack" style={{ flex: 1, alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }} title={`${m.label}: ${money(m.value)}`}>
-                    <div style={{ width: "100%", maxWidth: 36, height: `${Math.max(2, (m.value / max) * 110)}px`, background: "var(--accent)", borderRadius: "4px 4px 0 0" }} />
+                    <div style={{ width: "100%", maxWidth: 36, height: `${Math.max(2, (m.value / max) * 110)}px`, background: "var(--accent)", borderRadius: 0 }} />
                     <span className="small muted">{m.label}</span>
                   </div>
                 );
@@ -168,7 +167,7 @@ export default async function InsightsPage() {
           <section className="card card-pad stack" style={{ flex: "1 1 340px" }}>
             <h2>Departments vs budget</h2>
             <Bars rows={byDept} empty="Nothing approved this month yet." />
-            {byDept.some((d) => d.limit != null) && <p className="small muted">The dark tick is the monthly budget. Orange means over.</p>}
+            {byDept.some((d) => d.limit != null) && <p className="small muted">The dark tick is the monthly budget. Red means over.</p>}
           </section>
         </div>
 
@@ -231,7 +230,7 @@ export default async function InsightsPage() {
                       <th scope="row">{c.name}</th>
                       <td className="num">{money(c.from)}</td>
                       <td className="num">{money(c.to)}</td>
-                      <td className="num" style={{ color: c.pct > 0 ? "#b54708" : "var(--good)", fontWeight: 600 }}>{c.pct > 0 ? "▲" : "▼"} {Math.abs(Math.round(c.pct * 100))}%</td>
+                      <td className="num" style={{ color: c.pct > 0 ? "var(--bad)" : "var(--good)", fontWeight: 600 }}>{c.pct > 0 ? "▲" : "▼"} {Math.abs(Math.round(c.pct * 100))}%</td>
                     </tr>
                   ))}
                 </tbody>

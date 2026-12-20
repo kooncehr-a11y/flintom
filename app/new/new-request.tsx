@@ -37,8 +37,7 @@ export function NewRequest({ departments, items, locations }: { departments: Dep
   return (
     <div className="stack" style={{ gap: 16 }}>
       <div className="page-head">
-        <span className="eyebrow">New request</span>
-        <h1>{tab === "restock" ? "Restock a shelf" : "What do you need?"}</h1>
+                <h1>{tab === "restock" ? "Restock a shelf" : "What do you need?"}</h1>
       </div>
       <div className="tabs" role="tablist" aria-label="How to add items">
         {tabs.map((t) => (

@@ -39,8 +39,7 @@ export default async function PurchasingPage() {
       <main className="shell">
         <div className="row between wrap" style={{ alignItems: "flex-end" }}>
           <div className="stack" style={{ gap: 4 }}>
-            <span className="eyebrow">Purchasing</span>
-            <h1>Ready to order</h1>
+                        <h1>Ready to order</h1>
             <p className="muted small">
               {groups.length ? `${groups.length} vendor order${groups.length === 1 ? "" : "s"} · est. ${money(grand)}` : "Nothing approved yet."}
             </p>

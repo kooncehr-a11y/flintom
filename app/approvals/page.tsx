@@ -77,8 +77,7 @@ export default async function ApprovalsPage() {
       <Nav current="/approvals" name={profile.full_name ?? "You"} role={profile.role} pendingCount={reqs.length} />
       <main className="shell narrow">
         <div className="page-head">
-          <span className="eyebrow">Approvals</span>
-          <h1>{reqs.length ? `${reqs.length} waiting on you` : "You're all caught up"}</h1>
+                    <h1>{reqs.length ? `${reqs.length} waiting on you` : "You're all caught up"}</h1>
         </div>
         {!canApprove(profile.role) && <p className="muted">You can see requests here. Managers approve them.</p>}
         {reqs.length === 0 && (

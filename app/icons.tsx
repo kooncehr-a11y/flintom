@@ -14,9 +14,10 @@ const base = (size = 20) => ({
 
 export const Logo = ({ size = 28 }: P) => (
   <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" rx="8" fill="#0F766E" />
-    <path d="M10 9h9l3 3v11a1 1 0 0 1-1 1H10a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1Z" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
-    <path d="m12.5 17 2.5 2.5 4.5-5" fill="none" stroke="#5EEAD4" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <rect width="32" height="32" rx="2" fill="#2C3757" />
+    <rect x="7" y="5" width="18" height="22" fill="#fff" />
+    <path d="M10 11h12M10 15h12M10 19h7" stroke="#C6CCC6" strokeWidth="1.5" />
+    <path d="m15 20.5 3 3 7.5-9" fill="none" stroke="#2340C8" strokeWidth="2.6" strokeLinecap="square" />
   </svg>
 );
 export const CameraIcon = ({ size }: P) => (
