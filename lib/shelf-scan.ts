@@ -167,6 +167,14 @@ export async function scanShelf(
   const results = await Promise.allSettled([scanOnce(anthropic, content, known, knownAreTheList), scanOnce(anthropic, content, known, knownAreTheList)]);
   const ok = results.filter((r): r is PromiseFulfilledResult<ScanOut> => r.status === "fulfilled").map((r) => r.value);
   if (!ok.length) throw (results[0] as PromiseRejectedResult).reason;
+  // One compact line per scan in the server logs, so a bad read can be diagnosed afterwards.
+  ok.forEach((o, i) =>
+    console.info(
+      `shelf-scan ${i + 1}/${ok.length}: kind=${o.photo_kind} shelves=${o.shelves?.length ?? 0} ` +
+        JSON.stringify((o.shelves ?? []).map((sh) => [sh.shelf, (sh.segments ?? []).map((g) => (g.kind === "gap" ? `GAP${g.fits}->${g.owner_label ?? "?"}` : `${g.label}x${g.units}`))])).slice(0, 3500),
+    ),
+  );
+  if (results.some((r) => r.status === "rejected")) console.warn("shelf-scan: one scan failed", (results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason);
   if (ok.some((o) => o.photo_kind === "sheet")) return { photo_kind: "sheet", layout: "", lines: [] };
 
   const [a, b] = ok.map(tally);
