@@ -576,7 +576,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
             <span className="capture-icon"><ShelfIcon size={26} /></span>
             <div className="stack" style={{ gap: 2 }}>
               <strong>Snap the whole shelf, front on</strong>
-              <span className="small muted" style={{ fontSize: 11 }}>Reader v9</span>
+              <span className="small muted" style={{ fontSize: 11 }}>Reader v10</span>
               <span className="small muted">
                 {location ? "Front on, everything in frame. Claude counts it against full stock." : "Step back and shoot it straight on, everything in frame. Next it asks for one from above to see depth."}
               </span>

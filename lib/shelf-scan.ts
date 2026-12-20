@@ -13,7 +13,7 @@ const SCAN_MODEL = "claude-sonnet-5-5";
 type Media = "image/jpeg" | "image/png" | "image/webp";
 export type Known = { n: number; name: string; unit?: string };
 
-type Segment = { kind: "product" | "gap"; label: string; index: number | null; units: number; full?: number; facings?: number; deep?: number; span?: number; width_in?: number; is_stock?: boolean; stackable?: boolean; layers?: number; height_span?: number; fits: number; owner_index: number | null; owner_label: string | null; evidence?: string };
+type Segment = { kind: "product" | "gap"; label: string; index: number | null; units: number; full?: number; facings?: number; deep?: number; span?: number; width_in?: number; is_stock?: boolean; stackable?: boolean; layers?: number; height_span?: number; compartments?: number; per_compartment?: number; fits: number; owner_index: number | null; owner_label: string | null; evidence?: string };
 type ScanOut = { photo_kind: "shelf" | "sheet"; layout: string; shelves: { shelf: number; segments: Segment[] }[] };
 
 export type Tally = { key: string; label: string; index: number | null; present: number; missing: number; where: Set<number>; evidence: string[]; judged: number; measured: number | null; offBy: boolean; stockVotes: number; segCount: number };
@@ -47,6 +47,8 @@ const schema = {
                 deep: { type: "integer", description: "product: how many units deep one full column of it holds on this shelf. gap: 0" },
                 span: { type: "number", description: "fraction (0 to 1) of this shelf's usable width taken by this segment: a product's occupied facings, or a gap's empty width. All segments on a shelf add up to about 1." },
                 width_in: { type: "number", description: "product: real width of ONE unit in inches, from what the product is (e.g. 12 oz can about 2.6). gap: 0" },
+                compartments: { type: "integer", description: "product: if it sits in divided compartments (tray cells, bins, cubbies, slots, drawer dividers), how many compartments it uses. 0 if not divided. gap: 0" },
+                per_compartment: { type: "integer", description: "product: how many units ONE of its compartments holds when full, judged from its fullest compartment and the compartment's size. 0 if not divided. gap: 0" },
                 is_stock: { type: "boolean", description: "true for supplies kept here to be used up and reordered (sealed packaged goods, cartons, cans, bottles, boxes of supplies). false for equipment, tools, buckets, racks, dishes, glassware, containers in use, decor, trash. gap: false" },
                 stackable: { type: "boolean", description: "product: true if units are or could safely be stacked on top of each other here (boxes, cartons, cases). gap: false" },
                 layers: { type: "integer", description: "product: how many units high the stacks are now (1 if not stacked). gap: 0" },
@@ -56,7 +58,7 @@ const schema = {
                 owner_label: { type: ["string", "null"], description: "gap: label of the product whose spot this is, exactly as you wrote it for that product; null if no clear owner" },
                 evidence: { type: "string", description: "what you saw that shows how full this spot is, e.g. '5 facings, front row full, only 2 columns have a second unit behind; shelf fits 2 deep'" },
               },
-              required: ["kind", "label", "index", "units", "full", "facings", "deep", "span", "width_in", "is_stock", "stackable", "layers", "height_span", "fits", "owner_index", "owner_label", "evidence"],
+              required: ["kind", "label", "index", "units", "full", "facings", "deep", "span", "width_in", "compartments", "per_compartment", "is_stock", "stackable", "layers", "height_span", "fits", "owner_index", "owner_label", "evidence"],
             },
           },
         },
@@ -84,6 +86,9 @@ function instructions(known: Known[], knownAreTheList: boolean) {
     "show a second unit, is short. Bare shelf beside, between or behind units also counts.\n\n" +
     "Only stock matters: supplies kept here to be used up and reordered. Equipment, tools, buckets, racks, dishes, glassware and containers in use are " +
     "not stock: mark them is_stock false and never treat space around them as a stock spot. Empty space in the area where the stock is kept belongs to that stock.\n" +
+    "Compartments: dividers, bins, cubbies, slots, trays and organizers set the capacity. Full for a product in compartments = how many " +
+    "compartments it uses x what one compartment holds when full (judge from its fullest compartment and the compartment's size). " +
+    "Never count space beyond a divider, and an empty compartment only counts for a product if it is clearly that product's.\n" +
     "Stacks: when units are stacked (cartons, boxes, cases), full also counts height. Give layers (units high now) and height_span (how much of the clear " +
     "height above that spot the stacks fill); a stack that stops well below the shelf or ceiling above has room for more layers.\n\n" +
     "Measure as well as judge. For each shelf, give every segment's span: the fraction of that shelf's usable width it takes up, " +
@@ -137,12 +142,12 @@ const norm = (s: string) =>
  * shelf width ≈ (unit width × facings) ÷ span, then an owned gap holds gap span × shelf width ÷ unit width more facings.
  */
 function tally(out: ScanOut, sizes: Map<string, number>): Map<string, Tally> {
-  type T = Tally & { sawFull: boolean; measuredSum: number; measuredCount: number };
+  type T = Tally & { sawFull: boolean; measuredSum: number; measuredCount: number; divided: boolean };
   const m = new Map<string, T>();
   const keyOf = (index: number | null, label: string) => (index != null ? `#${index}` : `~${norm(label)}`);
   const get = (key: string, label: string, index: number | null) => {
     let t = m.get(key);
-    if (!t) m.set(key, (t = { key, label, index, present: 0, missing: 0, where: new Set(), evidence: [], judged: 0, measured: null, offBy: false, stockVotes: 0, segCount: 0, sawFull: false, measuredSum: 0, measuredCount: 0 }));
+    if (!t) m.set(key, (t = { key, label, index, present: 0, missing: 0, where: new Set(), evidence: [], judged: 0, measured: null, offBy: false, stockVotes: 0, segCount: 0, sawFull: false, measuredSum: 0, measuredCount: 0, divided: false }));
     return t;
   };
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
@@ -170,6 +175,13 @@ function tally(out: ScanOut, sizes: Map<string, number>): Map<string, Tally> {
       t.segCount++;
       if (g.is_stock !== false) t.stockVotes++;
 
+      // Divided compartments set capacity outright: compartments x what one holds.
+      if (num(g.compartments) && num(g.per_compartment)) {
+        t.measuredSum += Math.max(units, Math.round(num(g.compartments) * num(g.per_compartment)));
+        t.measuredCount++;
+        t.divided = true;
+        continue;
+      }
       // Measured: this spot's facings plus the facings that fit in gaps it owns, times its depth.
       const facings = num(g.facings);
       if (!facings) continue;
@@ -205,7 +217,9 @@ function tally(out: ScanOut, sizes: Map<string, number>): Map<string, Tally> {
   for (const t of m.values()) {
     t.measured = t.measuredCount ? t.measuredSum : null;
     let full = t.judged;
-    if (t.measured != null) {
+    if (t.measured != null && (t as T).divided) {
+      full = t.measured; // dividers are a hard limit: never order past them
+    } else if (t.measured != null) {
       const gap = Math.abs(t.measured - t.judged);
       if (gap <= Math.max(1, Math.round(t.judged * 0.15))) {
         full = t.judged; // they agree
@@ -317,7 +331,7 @@ export async function scanShelf(
   ok.forEach((o, i) =>
     console.info(
       `shelf-scan ${i + 1}/${ok.length}: kind=${o.photo_kind} shelves=${o.shelves?.length ?? 0} ` +
-        JSON.stringify((o.shelves ?? []).map((sh) => [sh.shelf, (sh.segments ?? []).map((g) => (g.kind === "gap" ? `GAP s${g.span ?? "?"}->${g.owner_label ?? "?"}` : `${g.label} ${g.units}/${g.full ?? "?"} f${g.facings ?? "?"}d${g.deep ?? "?"}L${g.layers ?? "?"}h${g.height_span ?? "?"} s${g.span ?? "?"} w${g.width_in ?? "?"}${g.is_stock === false ? " NOSTOCK" : ""}`))])).slice(0, 3500),
+        JSON.stringify((o.shelves ?? []).map((sh) => [sh.shelf, (sh.segments ?? []).map((g) => (g.kind === "gap" ? `GAP s${g.span ?? "?"}->${g.owner_label ?? "?"}` : `${g.label} ${g.units}/${g.full ?? "?"} ${g.compartments ? `C${g.compartments}x${g.per_compartment} ` : ""}f${g.facings ?? "?"}d${g.deep ?? "?"}L${g.layers ?? "?"}h${g.height_span ?? "?"} s${g.span ?? "?"} w${g.width_in ?? "?"}${g.is_stock === false ? " NOSTOCK" : ""}`))])).slice(0, 3500),
     ),
   );
   if (results.some((r) => r.status === "rejected")) console.warn("shelf-scan: one scan failed", (results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason);
