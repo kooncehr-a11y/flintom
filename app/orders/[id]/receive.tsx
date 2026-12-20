@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { saveReceipt } from "../../actions";
+import { reorderShortages, saveReceipt } from "../../actions";
 import { shrinkPhoto } from "../../new/photo";
 import { useToast } from "../../toast";
 import { CameraIcon } from "../../icons";
@@ -52,6 +52,16 @@ export function ReceiveCard({ poId, rows }: { poId: string; rows: Row[] }) {
     });
   }
 
+  const shortRows = rows.filter((r) => r.received != null && r.received < r.qty);
+
+  function reorder() {
+    start(async () => {
+      const res = await reorderShortages(poId);
+      if ("error" in res && res.error) return toast(res.error, { kind: "error" });
+      toast("ok" in res && res.created ? `${shortRows.length} short item(s) are back on the order sheet` : "Those were already reordered");
+    });
+  }
+
   if (!open) {
     return (
       <section className="card card-pad row between wrap">
@@ -63,7 +73,10 @@ export function ReceiveCard({ poId, rows }: { poId: string; rows: Row[] }) {
               : "Everything ordered was received"}
           </span>
         </div>
-        <button className="btn" onClick={() => setOpen(true)}>Edit counts</button>
+        <div className="row wrap" style={{ gap: 8 }}>
+          {shortRows.length > 0 && <button className="btn btn-primary" disabled={saving} onClick={reorder}>Reorder what's short</button>}
+          <button className="btn" onClick={() => setOpen(true)}>Edit counts</button>
+        </div>
       </section>
     );
   }

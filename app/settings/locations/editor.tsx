@@ -5,7 +5,7 @@ import { saveLocation, setPar } from "../../actions";
 import { useToast } from "../../toast";
 import { ItemPicker, type CatalogItem } from "../../new/item-picker";
 
-type Par = { item_id: string; name: string; unit: string; par: number };
+type Par = { item_id: string; name: string; unit: string; par: number; suggestion: { par: number; reason: string } | null };
 type Loc = { id: string; name: string; department_id: string | null; auto_approve: boolean; pars: Par[] };
 
 export function LocationsEditor({ locations, items, departments }: { locations: Loc[]; items: CatalogItem[]; departments: { id: string; name: string }[] }) {
@@ -52,6 +52,12 @@ function LocationCard({ loc, items, departments }: { loc: Loc; items: CatalogIte
             <div className="line-main">
               <span className="line-title">{p.name}</span>
               <span className="small muted">Full = {p.par} {p.unit}</span>
+              {p.suggestion && (
+                <div className="row wrap" style={{ gap: 6 }}>
+                  <span className="pill pill-accent">Suggest {p.suggestion.par} · {p.suggestion.reason}</span>
+                  <button className="btn btn-sm" disabled={pending} onClick={() => change(p.item_id, p.suggestion!.par, p.name)}>Apply</button>
+                </div>
+              )}
             </div>
             <div className="stepper">
               <button className="btn btn-icon" disabled={pending} aria-label={`Lower full amount of ${p.name}`} onClick={() => change(p.item_id, p.par - 1, p.name)}>−</button>

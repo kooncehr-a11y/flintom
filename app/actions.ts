@@ -319,10 +319,14 @@ export async function saveItem(input: z.infer<typeof itemSchema>) {
   const { supabase, profile } = await requireUser();
   if (!(canApprove(profile.role) || canPurchase(profile.role))) return { error: "Only managers and purchasing can edit the catalog." };
   const { id, ...fields } = parsed.data;
-  const { error } = id
-    ? await supabase.from("items").update(fields).eq("id", id)
-    : await supabase.from("items").insert({ property_id: profile.property_id, ...fields });
-  if (error) return { error: error.code === "23505" ? "An item with that name already exists." : "Couldn't save the item." };
+  const before = id ? (await supabase.from("items").select("last_price").eq("id", id).single()).data : null;
+  const { data: saved, error } = id
+    ? await supabase.from("items").update(fields).eq("id", id).select("id").single()
+    : await supabase.from("items").insert({ property_id: profile.property_id, ...fields }).select("id").single();
+  if (error || !saved) return { error: error?.code === "23505" ? "An item with that name already exists." : "Couldn't save the item." };
+  if (fields.last_price != null && Number(before?.last_price ?? -1) !== fields.last_price) {
+    await supabase.from("item_prices").insert({ property_id: profile.property_id, item_id: saved.id, price: fields.last_price, source: "manual" });
+  }
   revalidatePath("/settings/catalog");
   return { ok: true as const };
 }
@@ -469,6 +473,8 @@ export async function adoptSourcingOption(input: z.infer<typeof adoptSchema>) {
     itemId = created.id;
   }
 
+  await supabase.from("item_prices").insert({ property_id: profile.property_id, item_id: itemId, price: o.unit_price, source: "web", seller: o.seller, url: o.url });
+
   const { error: lineError } = await supabase
     .from("requisition_lines")
     .update({ item_id: itemId, est_unit_price: o.unit_price, unit: o.unit_label })
@@ -551,6 +557,57 @@ export async function saveInvoice(input: z.infer<typeof invoiceSchema>) {
   for (const u of d.update_prices) {
     await supabase.from("items").update({ last_price: u.price }).eq("id", u.item_id);
   }
+  // Every billed price goes into history, updated in the catalog or not.
+  const { data: poRow } = await supabase.from("purchase_orders").select("vendors(name)").eq("id", d.po_id).single();
+  const seller = (poRow?.vendors as unknown as { name: string } | null)?.name ?? null;
+  const billed = d.update_prices.length ? d.update_prices : [];
+  if (billed.length) {
+    await supabase.from("item_prices").insert(billed.map((u) => ({ property_id: profile.property_id, item_id: u.item_id, price: u.price, source: "invoice", seller })));
+  }
   revalidatePath(`/orders/${d.po_id}`);
   return { ok: true as const, status };
+}
+
+/** Put everything that came up short on a PO back on the order sheet, once. */
+export async function reorderShortages(poId: string) {
+  if (!/^[0-9a-f-]{36}$/.test(poId)) return { error: "Invalid order." };
+  const { supabase, profile } = await requireUser();
+  if (profile.role === "staff") return { error: "Only purchasing and managers can reorder." };
+  const { data, error } = await supabase.rpc("reorder_shortages", { p_po_id: poId });
+  if (error) return { error: "Couldn't reorder." };
+  revalidatePath(`/orders/${poId}`);
+  revalidatePath("/purchasing");
+  return { ok: true as const, created: !!data };
+}
+
+/** Re-check web prices for the catalog items you spend the most on (runs after the response). */
+export async function checkPrices() {
+  const { supabase, profile } = await requireUser();
+  if (!(canPurchase(profile.role) || canApprove(profile.role))) return { error: "Only purchasing and managers can run price checks." };
+  if (!process.env.ANTHROPIC_API_KEY) return { error: "Photo and web lookups aren't set up." };
+  const since = new Date(Date.now() - 90 * 864e5).toISOString();
+  const { data: lines } = await supabase
+    .from("requisition_lines")
+    .select("item_id, qty, est_unit_price, requisitions!inner(status, decided_at)")
+    .eq("requisitions.status", "approved")
+    .gte("requisitions.decided_at", since)
+    .not("item_id", "is", null);
+  const spend = new Map<string, number>();
+  for (const l of lines ?? []) spend.set(l.item_id!, (spend.get(l.item_id!) ?? 0) + Number(l.qty) * Number(l.est_unit_price ?? 0));
+  let ids = [...spend.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 5);
+  if (ids.length < 5) {
+    const { data: more } = await supabase.from("items").select("id").not("last_price", "is", null).limit(10);
+    ids = [...new Set([...ids, ...(more ?? []).map((m) => m.id)])].slice(0, 5);
+  }
+  const { data: items } = await supabase.from("items").select("id, name, unit").in("id", ids);
+  after(async () => {
+    for (const it of items ?? []) {
+      try {
+        await sourceItem(supabase, profile.property_id, `${it.name} (${it.unit})`, 1, it.unit, { force: true });
+      } catch (e) {
+        console.error("price check failed", it.name, e);
+      }
+    }
+  });
+  return { ok: true as const, count: (items ?? []).length };
 }

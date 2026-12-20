@@ -1,13 +1,14 @@
 import Link from "next/link";
 import type { Role } from "@/lib/supabase/server";
 import { signOut } from "./actions";
-import { CameraIcon, CartIcon, GearIcon, InboxIcon, Logo } from "./icons";
+import { CameraIcon, CartIcon, ChartIcon, GearIcon, InboxIcon, Logo } from "./icons";
 
 export function Nav({ current, name, role, pendingCount }: { current: string; name: string; role: Role; pendingCount?: number }) {
   const links = [
     { href: "/new", label: "Request", icon: <CameraIcon /> },
     { href: "/approvals", label: "Approvals", icon: <InboxIcon />, badge: pendingCount || 0 },
     { href: "/purchasing", label: "Purchasing", icon: <CartIcon /> },
+    ...(role !== "staff" ? [{ href: "/insights", label: "Insights", icon: <ChartIcon /> }] : []),
   ];
   return (
     <>
@@ -42,7 +43,7 @@ export function Nav({ current, name, role, pendingCount }: { current: string; na
           </div>
         </div>
       </header>
-      <nav className="tabbar" aria-label="Main">
+      <nav className="tabbar" aria-label="Main" style={{ gridTemplateColumns: `repeat(${links.length}, 1fr)` }}>
         {links.map((l) => (
           <Link key={l.href} href={l.href} aria-current={current === l.href ? "page" : undefined}>
             <span className="tab-icon">
