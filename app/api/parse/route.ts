@@ -302,7 +302,8 @@ async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string
   return {
     open: true as const,
     layout: r.layout,
-    lines: r.lines.map((l) => {
+    notCounted: r.lines.filter((l) => !l.isStock).map((l) => l.label),
+    lines: r.lines.filter((l) => l.isStock).map((l) => {
       const item = l.index == null ? undefined : list.find((c) => c.n === l.index);
       return {
         name: item?.name ?? l.label.slice(0, 120),
