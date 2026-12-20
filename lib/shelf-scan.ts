@@ -188,7 +188,7 @@ function pairScans(a: Map<string, Tally>, b: Map<string, Tally>) {
   return pairs;
 }
 
-export type ScanLine = { label: string; index: number | null; present: number; missing: number; confident: boolean; shelves: number[]; evidence: string };
+export type ScanLine = { label: string; index: number | null; present: number; missing: number; full: number; confident: boolean; shelves: number[]; evidence: string };
 
 /**
  * Two scans side by side, then merged. A line is confident only when both scans saw the same count and the same gap.
@@ -241,7 +241,10 @@ export async function scanShelf(
       confident: ok.length === 2 ? agree : false,
       shelves: [...new Set(both.flatMap((t) => [...t.where]))].sort((p, q) => p - q),
       evidence: base.evidence[0] ?? "",
+      full: 0,
     });
+    const last = lines[lines.length - 1];
+    last.full = last.present + last.missing;
   }
   lines.sort((p, q) => (p.shelves[0] ?? 99) - (q.shelves[0] ?? 99));
   return { photo_kind: "shelf", layout: ok[0].layout ?? "", lines };

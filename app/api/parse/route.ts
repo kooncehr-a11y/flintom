@@ -303,8 +303,9 @@ async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string
         item_id: item?.id ?? null,
         present: l.present,
         missing: l.missing,
+        full: l.full,
         confident: l.confident,
-        why: `${l.present} there, ${l.missing ? `${l.missing} missing${l.evidence ? ` (${l.evidence.slice(0, 120)})` : ""}` : "full"}${l.confident ? "" : " · two scans disagreed, check"}`,
+        why: `${l.evidence ? l.evidence.slice(0, 140) : ""}${l.confident ? "" : `${l.evidence ? " · " : ""}two scans disagreed, check`}`,
       };
     }),
   };

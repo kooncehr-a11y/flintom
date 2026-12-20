@@ -319,7 +319,7 @@ function Requisition({ mode, departments, items, onShelfPhoto, initialFile, onUs
   );
 }
 
-type OpenLine = { name: string; unit: string; item_id: string | null; present: number; missing: number; add: number; confident: boolean; why: string };
+type OpenLine = { name: string; unit: string; item_id: string | null; present: number; missing: number; full: number; add: number; confident: boolean; why: string };
 
 function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPhoto }: { locations: Location[]; departments: Department[]; initialFile: File | null; onUsedInitial: () => void; onSheetPhoto: (f: File) => void }) {
   const router = useRouter();
@@ -395,7 +395,13 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
         return;
       }
       if (data.open) {
-        setOpen({ layout: data.layout, lines: (data.lines as Omit<OpenLine, "add">[]).map((l) => ({ ...l, add: l.missing })) });
+        setOpen({
+          layout: data.layout,
+          lines: (data.lines as Omit<OpenLine, "add" | "full">[] & { full?: number }[]).map((l) => {
+            const full = (l as { full?: number }).full ?? l.present + l.missing;
+            return { ...l, full, add: Math.max(0, full - l.present) };
+          }),
+        });
       } else {
         setUnlisted(Array.isArray(data.unlisted) ? data.unlisted : []);
         setCounts(Object.fromEntries(data.counts.map((c: { item_id: string; count: number; confident: boolean }) => [c.item_id, { count: c.count, confident: c.confident }])));
@@ -418,8 +424,21 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
   function setCount(itemId: string, count: number) {
     setCounts((cs) => ({ ...(cs ?? {}), [itemId]: { count: Math.max(0, count), confident: true } }));
   }
-  function setAdd(i: number, add: number) {
-    setOpen((o) => (o ? { ...o, lines: o.lines.map((l, n) => (n === i ? { ...l, add: Math.max(0, add), confident: true } : l)) } : o));
+  /** Change what's there now or what full is; the order is always full minus now. */
+  function setLine(i: number, patch: { present?: number; full?: number }) {
+    setOpen((o) =>
+      o
+        ? {
+            ...o,
+            lines: o.lines.map((l, n) => {
+              if (n !== i) return l;
+              const present = Math.max(0, patch.present ?? l.present);
+              const full = Math.max(0, patch.full ?? l.full);
+              return { ...l, present, full, add: Math.max(0, full - present), confident: true };
+            }),
+          }
+        : o,
+    );
   }
 
   function submit() {
@@ -440,7 +459,16 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
         if ("error" in res && res.error) return setError(res.error);
         const auto = "autoApproved" in res && res.autoApproved;
         toast(auto ? `Added ${addTotal} to the order sheet` : "Sent for approval");
-        if (!location) setSaveOffer(open.lines);
+        if (!location && spotName.trim()) {
+          const saved = await saveSpotFromPhoto({
+            name: spotName.trim(),
+            department_id: departmentId || null,
+            lines: open.lines.filter((l) => l.full > 0).map((l) => ({ item_id: l.item_id, name: l.name, unit: l.unit, full: l.full })),
+          });
+          if ("error" in saved && saved.error) toast(saved.error, { kind: "error" });
+          else toast(`Saved “${spotName.trim()}”. Next time, pick it and only the count is new.`);
+          setSpotName("");
+        }
       }
       reset();
       router.refresh();
@@ -520,7 +548,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
             <span className="capture-icon"><ShelfIcon size={26} /></span>
             <div className="stack" style={{ gap: 2 }}>
               <strong>Snap the whole shelf</strong>
-              <span className="small muted" style={{ fontSize: 11 }}>Reader v4</span>
+              <span className="small muted" style={{ fontSize: 11 }}>Reader v5</span>
               <span className="small muted">
                 {location ? "Front on, everything in frame. Claude counts it against full stock." : "Stand back and shoot a little from above, so the shelf floor in front of each item shows. Claude sees what's missing."}
               </span>
@@ -544,27 +572,41 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
 
       {open && (
         <div className="card">
-          <div className="card-head"><span className="small muted">{open.layout || "Read from your photo."} Change any amount with − / +.</span></div>
+          <div className="card-head"><span className="small muted">{open.layout || "Read from your photo."} Check Now and Full; the order is the difference.</span></div>
           {open.lines.length === 0 ? (
             <p className="card-pad muted">Couldn't make out any products. Try again with the whole shelf in frame.</p>
           ) : (
             <ul className="lines">
               {open.lines.map((l, i) => (
-                <li key={i} className={l.confident ? undefined : "flag"}>
-                  <div className="line-main">
-                    <span className="line-title">{l.name}</span>
-                    <span className="small muted">{l.why.includes("when full") ? l.why : `${l.present} there · ${l.why}`}</span>
+                <li key={i} className={l.confident ? undefined : "flag"} style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
+                  <div className="row between" style={{ alignItems: "flex-start" }}>
+                    <div className="line-main">
+                      <span className="line-title">{l.name}</span>
+                      {l.why && <span className="small muted">{l.why}</span>}
+                    </div>
+                    <span className={`pill ${l.add ? "pill-warn" : "pill-good"}`} style={{ flex: "none" }}>{l.add ? `Order ${l.add}` : "Full"}</span>
                   </div>
-                  <Stepper label={`${l.name} to order`} value={l.add} onChange={(v) => setAdd(i, v)} />
+                  <div className="row" style={{ gap: 16, flexWrap: "wrap" }}>
+                    <div className="row" style={{ gap: 8 }}>
+                      <span className="small muted" style={{ width: 34 }}>Now</span>
+                      <Stepper label={`${l.name} there now`} value={l.present} onChange={(v) => setLine(i, { present: v })} />
+                    </div>
+                    <div className="row" style={{ gap: 8 }}>
+                      <span className="small muted" style={{ width: 34 }}>Full</span>
+                      <Stepper label={`${l.name} when full`} value={l.full} onChange={(v) => setLine(i, { full: v })} />
+                    </div>
+                  </div>
                 </li>
               ))}
             </ul>
           )}
           <div className="card-foot">
             {!location && (
-              <span className="small muted">
-                Without a full photo, items that are completely gone can't be seen. For a shelf you restock often, save it and take its full photo once.
-              </span>
+              <label className="field">
+                Save this spot as (optional)
+                <input value={spotName} onChange={(e) => setSpotName(e.target.value)} placeholder="e.g. Gift shop drinkware shelf" />
+                <span className="small muted">Check the Full numbers once. Saved spots remember them, so next time only the count is new.</span>
+              </label>
             )}
             <button className="btn btn-primary btn-block" onClick={submit} disabled={saving || addTotal === 0 || !departmentId}>
               {addTotal === 0 ? "Nothing missing" : saving ? "Adding…" : `Order ${addTotal} to fill it`}
