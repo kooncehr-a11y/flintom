@@ -28,11 +28,11 @@ type Line = {
 type Tab = "rec_sheet" | "restock" | "manual";
 
 export function NewRequest({ departments, items, locations }: { departments: Department[]; items: CatalogItem[]; locations: Location[] }) {
-  const [tab, setTab] = useState<Tab>("rec_sheet");
+  const [tab, setTab] = useState<Tab>("restock");
   const [shelfFile, setShelfFile] = useState<File | null>(null);
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: "rec_sheet", label: "Rec sheet", icon: <CameraIcon size={18} /> },
     { id: "restock", label: "Restock", icon: <ShelfIcon size={18} /> },
+    { id: "rec_sheet", label: "Rec sheet", icon: <CameraIcon size={18} /> },
     { id: "manual", label: "Type it", icon: <PencilIcon size={18} /> },
   ];
   return (
