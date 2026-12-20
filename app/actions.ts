@@ -648,3 +648,18 @@ export async function saveSpotFromPhoto(input: z.infer<typeof spotSchema>) {
   revalidatePath("/settings/locations");
   return { ok: true as const, id: loc.id };
 }
+
+/** Store the photo of a restock spot taken right after it was fully stocked. */
+export async function setFullPhoto(input: { location_id: string; image: string }) {
+  const parsed = z.object({ location_id: z.string().uuid(), image: z.string().min(100).max(2_500_000) }).safeParse(input);
+  if (!parsed.success) return { error: "That photo is too large. Try again." };
+  const { supabase, profile } = await requireUser();
+  if (!canApprove(profile.role)) return { error: "Ask a manager to take the full photo." };
+  const { error } = await supabase
+    .from("locations")
+    .update({ full_photo: parsed.data.image, full_photo_at: new Date().toISOString() })
+    .eq("id", parsed.data.location_id);
+  if (error) return { error: "Couldn't save the full photo." };
+  revalidatePath("/new");
+  return { ok: true as const };
+}

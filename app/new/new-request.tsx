@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createRequisition, saveSpotFromPhoto, submitRestock } from "../actions";
+import { createRequisition, saveSpotFromPhoto, setFullPhoto, submitRestock } from "../actions";
 import { money } from "@/lib/format";
 import { shrinkPhoto } from "./photo";
 import { ItemPicker, type CatalogItem } from "./item-picker";
@@ -12,7 +12,7 @@ import { CameraIcon, PencilIcon, ShelfIcon, XIcon } from "../icons";
 
 type Department = { id: string; name: string };
 type Par = { item_id: string; name: string; par: number; price: number | null };
-type Location = { id: string; name: string; auto_approve: boolean; pars: Par[] };
+type Location = { id: string; name: string; auto_approve: boolean; full_photo_at: string | null; pars: Par[] };
 
 type Line = {
   key: string;
@@ -334,14 +334,32 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
+  const [savingFull, setSavingFull] = useState(false);
   const elapsed = useElapsed(reading);
+
+  async function onFullPhoto(file: File | undefined) {
+    if (!file || !location) return;
+    setSavingFull(true);
+    try {
+      const { base64 } = await shrinkPhoto(file, 1400);
+      const res = await setFullPhoto({ location_id: location.id, image: base64 });
+      if ("error" in res && res.error) toast(res.error, { kind: "error" });
+      else {
+        toast(`Saved the full photo for ${location.name}`);
+        reset();
+        router.refresh();
+      }
+    } finally {
+      setSavingFull(false);
+    }
+  }
 
   const rows = (location?.pars ?? []).map((p) => {
     const c = counts?.[p.item_id];
     const count = c?.count ?? p.par;
     return { ...p, count, confident: c?.confident ?? true, add: Math.max(0, p.par - count) };
   });
-  const addTotal = location ? rows.reduce((s, r) => s + r.add, 0) : (open?.lines ?? []).reduce((s, l) => s + l.add, 0);
+  const addTotal = open ? open.lines.reduce((s, l) => s + l.add, 0) : rows.reduce((s, r) => s + r.add, 0);
   const cost = rows.reduce((s, r) => s + r.add * (r.price ?? 0), 0);
 
   function reset() {
@@ -404,7 +422,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
   function submit() {
     setError(null);
     startSaving(async () => {
-      if (location) {
+      if (location && !open) {
         const res = await submitRestock({ location_id: locationId, lines: rows.map((r) => ({ item_id: r.item_id, qty: r.add })) });
         if ("error" in res && res.error) return setError(res.error);
         toast(location.auto_approve ? `Added ${addTotal} to the order sheet` : "Sent for approval");
@@ -419,7 +437,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
         if ("error" in res && res.error) return setError(res.error);
         const auto = "autoApproved" in res && res.autoApproved;
         toast(auto ? `Added ${addTotal} to the order sheet` : "Sent for approval");
-        setSaveOffer(open.lines);
+        if (!location) setSaveOffer(open.lines);
       }
       reset();
       router.refresh();
@@ -444,7 +462,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
 
   return (
     <div className="stack" style={{ gap: 16 }}>
-      <div className="grid2" style={{ gridTemplateColumns: locationId ? "1fr" : "1fr 1fr", gap: 12 }}>
+      <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <label className="field">
           Shelf
           <select value={locationId} onChange={(e) => { setLocationId(e.target.value); reset(); }}>
@@ -452,20 +470,30 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
             {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
         </label>
-        {!locationId && (
-          <label className="field">
-            Department
-            <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-              {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
-          </label>
-        )}
+        <label className="field">
+          Department
+          <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
+            {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        </label>
       </div>
+
+      {location && (
+        <div className={location.full_photo_at ? "card card-pad" : "warn"} style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+          <span className="small">
+            {location.full_photo_at
+              ? `Comparing against its full photo from ${new Date(location.full_photo_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}.`
+              : "No full photo yet. Right after it's fully stocked, snap it once. Every count after that is a straight comparison."}
+          </span>
+          <input type="file" accept="image/*" capture="environment" className="sr-only" id="full-photo" onChange={(e) => { onFullPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+          <label htmlFor="full-photo" className="btn btn-sm">{savingFull ? "Saving…" : location.full_photo_at ? "Retake full photo" : "Take full photo"}</label>
+        </div>
+      )}
 
       {saveOffer && (
         <div className="card card-pad stack" style={{ gap: 10 }}>
           <strong>Save this shelf?</strong>
-          <span className="small muted">Next time, pick it from the list and snap. It will compare against how full it was today.</span>
+          <span className="small muted">Once it's restocked, pick it from the list and take its full photo. After that, every count is a straight comparison.</span>
           <div className="row" style={{ gap: 8 }}>
             <input value={spotName} onChange={(e) => setSpotName(e.target.value)} placeholder="e.g. Banquet milk fridge" aria-label="Shelf name" />
             <button className="btn btn-primary" disabled={saving || !spotName.trim()} onClick={saveSpot}>Save</button>
@@ -515,7 +543,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
                 <li key={i} className={l.confident ? undefined : "flag"}>
                   <div className="line-main">
                     <span className="line-title">{l.name}</span>
-                    <span className="small muted">{l.present} there · {l.why}</span>
+                    <span className="small muted">{l.why.includes("when full") ? l.why : `${l.present} there · ${l.why}`}</span>
                   </div>
                   <Stepper label={`${l.name} to order`} value={l.add} onChange={(v) => setAdd(i, v)} />
                 </li>
@@ -530,7 +558,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
         </div>
       )}
 
-      {location && counts && (
+      {location && counts && !open && (
         <div className="card">
           <div className="card-head"><span className="small muted">Counted from your photo. Fix any count with − / +.</span></div>
           {unlisted.length > 0 && (

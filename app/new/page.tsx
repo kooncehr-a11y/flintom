@@ -10,7 +10,7 @@ export default async function NewPage() {
   const [{ data: departments }, { data: items }, { data: locations }, { count }] = await Promise.all([
     supabase.from("departments").select("id, name").order("name"),
     supabase.from("items").select("id, name, unit, last_price").order("name"),
-    supabase.from("locations").select("id, name, auto_approve, par_levels(par, position, items(id, name, last_price))").order("name"),
+    supabase.from("locations").select("id, name, auto_approve, full_photo_at, par_levels(par, position, items(id, name, last_price))").order("name"),
     supabase.from("requisitions").select("id", { count: "exact", head: true }).eq("status", "pending"),
   ]);
 
@@ -25,6 +25,7 @@ export default async function NewPage() {
             id: l.id,
             name: l.name,
             auto_approve: l.auto_approve,
+            full_photo_at: l.full_photo_at,
             pars: (l.par_levels ?? [])
               .sort((a, b) => a.position - b.position)
               .map((p) => {
