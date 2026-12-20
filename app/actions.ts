@@ -25,7 +25,7 @@ const lineSchema = z.object({
 
 const requisitionSchema = z.object({
   department_id: z.string().uuid(),
-  source: z.enum(["rec_sheet", "manual"]),
+  source: z.enum(["rec_sheet", "manual", "restock"]),
   note: z.string().trim().max(500).optional(),
   lines: z.array(lineSchema).min(1).max(100),
 });
@@ -610,4 +610,41 @@ export async function checkPrices() {
     }
   });
   return { ok: true as const, count: (items ?? []).length };
+}
+
+const spotSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  department_id: z.string().uuid().nullable(),
+  lines: z.array(z.object({ item_id: z.string().uuid().nullable(), name: z.string().trim().min(1).max(120), unit: z.string().trim().max(30), full: z.number().int().min(1).max(1000) })).min(1).max(40),
+});
+
+/** Remember a shelf from a confirmed photo: what's on it when full becomes its full-stock amounts. */
+export async function saveSpotFromPhoto(input: z.infer<typeof spotSchema>) {
+  const parsed = spotSchema.safeParse(input);
+  if (!parsed.success) return { error: "Give the spot a name." };
+  const { supabase, profile } = await requireUser();
+  if (!canApprove(profile.role)) return { error: "Ask a manager to save this spot." };
+  const d = parsed.data;
+  const { data: loc, error } = await supabase
+    .from("locations")
+    .insert({ property_id: profile.property_id, name: d.name, department_id: d.department_id, auto_approve: true })
+    .select("id")
+    .single();
+  if (error || !loc) return { error: error?.code === "23505" ? "There's already a spot with that name." : "Couldn't save the spot." };
+  let position = 0;
+  for (const l of d.lines) {
+    let itemId = l.item_id;
+    if (!itemId) {
+      const { data: existing } = await supabase.from("items").select("id").ilike("name", l.name).maybeSingle();
+      itemId = existing?.id ?? null;
+      if (!itemId) {
+        const { data: made } = await supabase.from("items").insert({ property_id: profile.property_id, name: l.name, unit: l.unit || "each" }).select("id").single();
+        itemId = made?.id ?? null;
+      }
+    }
+    if (itemId) await supabase.from("par_levels").upsert({ location_id: loc.id, item_id: itemId, par: l.full, position: position++ }, { onConflict: "location_id,item_id" });
+  }
+  revalidatePath("/new");
+  revalidatePath("/settings/locations");
+  return { ok: true as const, id: loc.id };
 }

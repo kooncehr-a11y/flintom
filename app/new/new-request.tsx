@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createRequisition, submitRestock } from "../actions";
+import { createRequisition, saveSpotFromPhoto, submitRestock } from "../actions";
 import { money } from "@/lib/format";
 import { shrinkPhoto } from "./photo";
 import { ItemPicker, type CatalogItem } from "./item-picker";
@@ -48,7 +48,7 @@ export function NewRequest({ departments, items, locations }: { departments: Dep
         ))}
       </div>
       {tab === "restock" ? (
-        <Restock locations={locations} />
+        <Restock locations={locations} departments={departments} />
       ) : (
         <Requisition key={tab} mode={tab} departments={departments} items={items} />
       )}
@@ -301,32 +301,45 @@ function Requisition({ mode, departments, items }: { mode: "rec_sheet" | "manual
   );
 }
 
-function Restock({ locations }: { locations: Location[] }) {
+type OpenLine = { name: string; unit: string; item_id: string | null; present: number; missing: number; add: number; confident: boolean; why: string };
+
+function Restock({ locations, departments }: { locations: Location[]; departments: Department[] }) {
   const router = useRouter();
   const toast = useToast();
-  const [locationId, setLocationId] = useState(locations[0]?.id ?? "");
+  const [locationId, setLocationId] = useState(""); // "" = any shelf, no setup
   const location = locations.find((l) => l.id === locationId);
   const [counts, setCounts] = useState<Record<string, { count: number; confident: boolean }> | null>(null);
   const [unlisted, setUnlisted] = useState<string[]>([]);
+  const [open, setOpen] = useState<{ layout: string; lines: OpenLine[] } | null>(null);
+  const [departmentId, setDepartmentId] = useState(departments[0]?.id ?? "");
+  const [saveOffer, setSaveOffer] = useState<OpenLine[] | null>(null);
+  const [spotName, setSpotName] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
   const elapsed = useElapsed(reading);
 
-  if (!location) return <p className="muted">No restock locations yet. Ask a manager to set one up with its full-stock amounts.</p>;
-
-  const rows = location.pars.map((p) => {
+  const rows = (location?.pars ?? []).map((p) => {
     const c = counts?.[p.item_id];
     const count = c?.count ?? p.par;
     return { ...p, count, confident: c?.confident ?? true, add: Math.max(0, p.par - count) };
   });
-  const addTotal = rows.reduce((s, r) => s + r.add, 0);
+  const addTotal = location ? rows.reduce((s, r) => s + r.add, 0) : (open?.lines ?? []).reduce((s, l) => s + l.add, 0);
   const cost = rows.reduce((s, r) => s + r.add * (r.price ?? 0), 0);
+
+  function reset() {
+    setCounts(null);
+    setOpen(null);
+    setPreview(null);
+    setUnlisted([]);
+    setError(null);
+  }
 
   async function onPhoto(file: File | undefined) {
     if (!file) return;
     setError(null);
+    setSaveOffer(null);
     setReading(true);
     try {
       const { base64, url } = await shrinkPhoto(file, 1400);
@@ -334,12 +347,16 @@ function Restock({ locations }: { locations: Location[] }) {
       const res = await fetch("/api/parse", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "restock", image: base64, media_type: "image/jpeg", location_id: locationId }),
+        body: JSON.stringify({ mode: "restock", image: base64, media_type: "image/jpeg", ...(locationId ? { location_id: locationId } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Couldn't read that photo.");
-      setUnlisted(Array.isArray(data.unlisted) ? data.unlisted : []);
-      setCounts(Object.fromEntries(data.counts.map((c: { item_id: string; count: number; confident: boolean }) => [c.item_id, { count: c.count, confident: c.confident }])));
+      if (data.open) {
+        setOpen({ layout: data.layout, lines: (data.lines as Omit<OpenLine, "add">[]).map((l) => ({ ...l, add: l.missing })) });
+      } else {
+        setUnlisted(Array.isArray(data.unlisted) ? data.unlisted : []);
+        setCounts(Object.fromEntries(data.counts.map((c: { item_id: string; count: number; confident: boolean }) => [c.item_id, { count: c.count, confident: c.confident }])));
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't read that photo.");
     } finally {
@@ -350,27 +367,83 @@ function Restock({ locations }: { locations: Location[] }) {
   function setCount(itemId: string, count: number) {
     setCounts((cs) => ({ ...(cs ?? {}), [itemId]: { count: Math.max(0, count), confident: true } }));
   }
+  function setAdd(i: number, add: number) {
+    setOpen((o) => (o ? { ...o, lines: o.lines.map((l, n) => (n === i ? { ...l, add: Math.max(0, add), confident: true } : l)) } : o));
+  }
 
   function submit() {
     setError(null);
     startSaving(async () => {
-      const res = await submitRestock({ location_id: locationId, lines: rows.map((r) => ({ item_id: r.item_id, qty: r.add })) });
-      if ("error" in res && res.error) return setError(res.error);
-      toast(location!.auto_approve ? `Added ${addTotal} items to the order sheet` : "Sent for approval");
-      setCounts(null);
-      setPreview(null);
+      if (location) {
+        const res = await submitRestock({ location_id: locationId, lines: rows.map((r) => ({ item_id: r.item_id, qty: r.add })) });
+        if ("error" in res && res.error) return setError(res.error);
+        toast(location.auto_approve ? `Added ${addTotal} to the order sheet` : "Sent for approval");
+      } else if (open) {
+        const toOrder = open.lines.filter((l) => l.add > 0);
+        const res = await createRequisition({
+          department_id: departmentId,
+          source: "restock",
+          note: open.layout ? `Shelf photo: ${open.layout}`.slice(0, 500) : "Shelf photo",
+          lines: toOrder.map((l) => ({ item_id: l.item_id, description: l.name, qty: l.add, unit: l.unit || null })),
+        });
+        if ("error" in res && res.error) return setError(res.error);
+        const auto = "autoApproved" in res && res.autoApproved;
+        toast(auto ? `Added ${addTotal} to the order sheet` : "Sent for approval");
+        setSaveOffer(open.lines);
+      }
+      reset();
+      router.refresh();
+    });
+  }
+
+  function saveSpot() {
+    if (!saveOffer) return;
+    startSaving(async () => {
+      const res = await saveSpotFromPhoto({
+        name: spotName,
+        department_id: departmentId || null,
+        lines: saveOffer.filter((l) => l.present + l.add > 0).map((l) => ({ item_id: l.item_id, name: l.name, unit: l.unit, full: l.present + l.add })),
+      });
+      if ("error" in res && res.error) return toast(res.error, { kind: "error" });
+      toast(`Saved “${spotName}”. Next time, pick it and snap.`);
+      setSaveOffer(null);
+      setSpotName("");
       router.refresh();
     });
   }
 
   return (
     <div className="stack" style={{ gap: 16 }}>
-      <label className="field">
-        Location
-        <select value={locationId} onChange={(e) => { setLocationId(e.target.value); setCounts(null); setPreview(null); }}>
-          {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
-      </label>
+      <div className="grid2" style={{ gridTemplateColumns: locationId ? "1fr" : "1fr 1fr", gap: 12 }}>
+        <label className="field">
+          Shelf
+          <select value={locationId} onChange={(e) => { setLocationId(e.target.value); reset(); }}>
+            <option value="">Any shelf, no setup</option>
+            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </label>
+        {!locationId && (
+          <label className="field">
+            Department
+            <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
+              {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+
+      {saveOffer && (
+        <div className="card card-pad stack" style={{ gap: 10 }}>
+          <strong>Save this shelf?</strong>
+          <span className="small muted">Next time, pick it from the list and snap. It will compare against how full it was today.</span>
+          <div className="row" style={{ gap: 8 }}>
+            <input value={spotName} onChange={(e) => setSpotName(e.target.value)} placeholder="e.g. Banquet milk fridge" aria-label="Shelf name" />
+            <button className="btn btn-primary" disabled={saving || !spotName.trim()} onClick={saveSpot}>Save</button>
+            <button className="btn btn-ghost" onClick={() => setSaveOffer(null)}>Not now</button>
+          </div>
+        </div>
+      )}
+
       <div className="capture">
         {preview ? (
           <div className="preview-wrap">
@@ -382,12 +455,14 @@ function Restock({ locations }: { locations: Location[] }) {
             <span className="capture-icon"><ShelfIcon size={26} /></span>
             <div className="stack" style={{ gap: 2 }}>
               <strong>Snap the whole shelf</strong>
-              <span className="small muted">Front on, everything in frame. Claude counts it against full stock.</span>
+              <span className="small muted">
+                {location ? "Front on, everything in frame. Claude counts it against full stock." : "Front on, everything in frame, empty spots included. Claude sees what's missing."}
+              </span>
             </div>
           </>
         )}
         {reading ? (
-          <p className="small" role="status"><strong>Counting…</strong> <span className="muted">{elapsed}s</span></p>
+          <p className="small" role="status"><strong>{location ? "Counting…" : "Looking for gaps…"}</strong> <span className="muted">{elapsed}s</span></p>
         ) : (
           <>
             <input type="file" accept="image/*" capture="environment" className="sr-only" id="shelf-photo" onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ""; }} />
@@ -399,12 +474,38 @@ function Restock({ locations }: { locations: Location[] }) {
         )}
       </div>
 
-      {counts && (
+      {open && (
+        <div className="card">
+          <div className="card-head"><span className="small muted">{open.layout || "Read from your photo."} Change any amount with − / +.</span></div>
+          {open.lines.length === 0 ? (
+            <p className="card-pad muted">Couldn't make out any products. Try again with the whole shelf in frame.</p>
+          ) : (
+            <ul className="lines">
+              {open.lines.map((l, i) => (
+                <li key={i} className={l.confident ? undefined : "flag"}>
+                  <div className="line-main">
+                    <span className="line-title">{l.name}</span>
+                    <span className="small muted">{l.present} there · {l.why}</span>
+                  </div>
+                  <Stepper label={`${l.name} to order`} value={l.add} onChange={(v) => setAdd(i, v)} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="card-foot">
+            <button className="btn btn-primary btn-block" onClick={submit} disabled={saving || addTotal === 0 || !departmentId}>
+              {addTotal === 0 ? "Nothing missing" : saving ? "Adding…" : `Order ${addTotal} to fill it`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {location && counts && (
         <div className="card">
           <div className="card-head"><span className="small muted">Counted from your photo. Fix any count with − / +.</span></div>
           {unlisted.length > 0 && (
             <p className="warn small" style={{ margin: "12px 16px 4px" }}>
-              Also in the photo, but not on this spot's list: {unlisted.join("; ")}. Add it in Settings → Restock spots if it belongs here.
+              Also in the photo, but not on this shelf's list: {unlisted.join("; ")}. Add it in Settings → Restock spots if it belongs here.
             </p>
           )}
           <ul className="lines">
