@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 // Fast model first; the stronger one only when the fast read is unsure.
 const FAST_MODEL = "claude-haiku-5-5";
@@ -15,6 +15,7 @@ const bodySchema = z.object({
   image: z.string().min(100), // base64 JPEG, already shrunk in the browser
   media_type: z.enum(["image/jpeg", "image/png", "image/webp"]).default("image/jpeg"),
   location_id: z.string().uuid().optional(),
+  strips: z.array(z.string().min(100)).max(4).optional(),
 });
 
 export async function POST(req: Request) {
@@ -33,15 +34,15 @@ export async function POST(req: Request) {
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Bad request." }, { status: 400 });
-  const { mode, image, media_type, location_id } = parsed.data;
+  const { mode, image, media_type, location_id, strips = [] } = parsed.data;
   if (image.length * 0.75 > MAX_IMAGE_BYTES) return NextResponse.json({ error: "Photo is too large." }, { status: 413 });
 
   const anthropic = new Anthropic();
   try {
     if (mode === "rec_sheet") return NextResponse.json(await readRecSheet(supabase, anthropic, image, media_type));
-    if (!location_id) return NextResponse.json(await readOpenShelf(supabase, anthropic, image, media_type));
+    if (!location_id) return NextResponse.json(await readOpenShelf(supabase, anthropic, image, media_type, strips));
     const { data: loc } = await supabase.from("locations").select("full_photo").eq("id", location_id).maybeSingle();
-    if (loc?.full_photo) return NextResponse.json(await compareToFull(supabase, anthropic, loc.full_photo, image, media_type));
+    if (loc?.full_photo) return NextResponse.json(await compareToFull(supabase, anthropic, loc.full_photo, image, media_type, strips));
     return NextResponse.json(await countShelf(supabase, anthropic, image, media_type, location_id));
   } catch (e) {
     console.error("parse failed", e);
@@ -285,7 +286,7 @@ async function countShelfWith(model: string, supabase: Supa, anthropic: Anthropi
  * No setup: read the shelf's own layout (lanes, rows, empty space) to see what's missing,
  * the way a person glancing at it would. Matches what it sees to the catalog where it can.
  */
-async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string, media_type: Media) {
+async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string, media_type: Media, strips: string[] = []) {
   const { data: catalog } = await supabase.from("items").select("id, name, unit").order("name").limit(400);
   const list = (catalog ?? []).map((c, n) => ({ n, ...c }));
   const msg = await anthropic.messages.create({
@@ -332,6 +333,7 @@ async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string
         role: "user",
         content: [
           { type: "image", source: { type: "base64", media_type, data: image } },
+          ...closeups(strips),
           {
             type: "text",
             text:
@@ -381,7 +383,16 @@ async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string
  * Compare today's photo with the photo taken when this spot was fully stocked.
  * Spot-by-spot differences are far easier to judge than capacity from one photo.
  */
-async function compareToFull(supabase: Supa, anthropic: Anthropic, fullPhoto: string, image: string, media_type: Media) {
+async function compareToFull(supabase: Supa, anthropic: Anthropic, fullPhotoRaw: string, image: string, media_type: Media, strips: string[] = []) {
+  let fullPhoto = fullPhotoRaw;
+  let fullStrips: string[] = [];
+  if (fullPhotoRaw.startsWith("{")) {
+    try {
+      const j = JSON.parse(fullPhotoRaw) as { main: string; strips?: string[] };
+      fullPhoto = j.main;
+      fullStrips = j.strips ?? [];
+    } catch {}
+  }
   const { data: catalog } = await supabase.from("items").select("id, name, unit").order("name").limit(400);
   const list = (catalog ?? []).map((c, n) => ({ n, ...c }));
   const msg = await anthropic.messages.create({
@@ -425,12 +436,16 @@ async function compareToFull(supabase: Supa, anthropic: Anthropic, fullPhoto: st
         content: [
           { type: "text", text: "Photo 1: this storage area fully stocked." },
           { type: "image", source: { type: "base64", media_type: "image/jpeg", data: fullPhoto } },
+          ...closeups(fullStrips, "Photo 1 close-ups"),
           { type: "text", text: "Photo 2: the same storage area now." },
           { type: "image", source: { type: "base64", media_type, data: image } },
+          ...closeups(strips, "Photo 2 close-ups"),
           {
             type: "text",
             text:
               "You are working out what to restock. Products sit in the same spots in both photos. " +
+              "Use the close-ups to read labels and count; use the whole photos to know which shelf a close-up shows. Don't count the overlap between close-ups twice. " +
+              "Products that are completely gone in photo 2 still count: their spot is empty, so now is 0 and all of them are missing. " +
               "Go shelf by shelf, left to right. For each product in photo 1, find its spot, count the units there in photo 1 (full) " +
               "and in photo 2 (now). Count facings and visible rows; units stand in the same depth in both photos, so compare like with like. " +
               "Only list products that appear in photo 1. If a spot is empty in photo 2, now is 0. " +
@@ -466,4 +481,13 @@ async function compareToFull(supabase: Supa, anthropic: Anthropic, fullPhoto: st
       };
     }),
   };
+}
+
+/** Higher-resolution horizontal slices of the shelf photo, top to bottom, labelled for the model. */
+function closeups(strips: string[], label = "Close-ups of the same photo") {
+  if (!strips.length) return [];
+  return [
+    { type: "text" as const, text: `${label}, top to bottom, overlapping slightly:` },
+    ...strips.map((data) => ({ type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data } })),
+  ];
 }

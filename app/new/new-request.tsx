@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createRequisition, saveSpotFromPhoto, setFullPhoto, submitRestock } from "../actions";
 import { money } from "@/lib/format";
-import { shrinkPhoto } from "./photo";
+import { photoStrips, shrinkPhoto } from "./photo";
 import { ItemPicker, type CatalogItem } from "./item-picker";
 import { useToast } from "../toast";
 import { CameraIcon, PencilIcon, ShelfIcon, XIcon } from "../icons";
@@ -342,7 +342,8 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
     setSavingFull(true);
     try {
       const { base64 } = await shrinkPhoto(file, 1400);
-      const res = await setFullPhoto({ location_id: location.id, image: base64 });
+      const strips = await photoStrips(file);
+      const res = await setFullPhoto({ location_id: location.id, image: JSON.stringify({ main: base64, strips }) });
       if ("error" in res && res.error) toast(res.error, { kind: "error" });
       else {
         toast(`Saved the full photo for ${location.name}`);
@@ -381,7 +382,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
       const res = await fetch("/api/parse", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "restock", image: base64, media_type: "image/jpeg", ...(locationId ? { location_id: locationId } : {}) }),
+        body: JSON.stringify({ mode: "restock", image: base64, strips: await photoStrips(file), media_type: "image/jpeg", ...(locationId ? { location_id: locationId } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Couldn't read that photo.");
@@ -551,6 +552,11 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
             </ul>
           )}
           <div className="card-foot">
+            {!location && (
+              <span className="small muted">
+                Without a full photo, items that are completely gone can't be seen. For a shelf you restock often, save it and take its full photo once.
+              </span>
+            )}
             <button className="btn btn-primary btn-block" onClick={submit} disabled={saving || addTotal === 0 || !departmentId}>
               {addTotal === 0 ? "Nothing missing" : saving ? "Adding…" : `Order ${addTotal} to fill it`}
             </button>
