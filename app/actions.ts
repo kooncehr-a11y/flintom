@@ -2,6 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { emailConfigured, emailLayout, esc, sendEmail, siteUrl } from "@/lib/email";
+import { renderPoPdf } from "@/lib/po-pdf";
+import { poDataFor } from "@/lib/po-data";
+import { sourceItem } from "@/lib/sourcing";
 import { z } from "zod";
 import { canApprove, canPurchase, createClient, requireUser } from "@/lib/supabase/server";
 
@@ -68,8 +73,44 @@ export async function createRequisition(input: z.infer<typeof requisitionSchema>
   );
   if (lineError) return { error: "Saved the request but not its items. Try again." };
 
+  const { data: autoApproved } = await supabase.rpc("try_auto_approve", { p_requisition_id: req.id });
+
+  const unmatched = data.lines.filter((l) => !(l.item_id && byId.get(l.item_id)));
+  const total = data.lines.reduce((s, l) => s + l.qty * Number((l.item_id && byId.get(l.item_id)?.last_price) ?? 0), 0);
+  after(async () => {
+    // Look up suppliers for items not in the catalog, so options are ready when purchasing opens the page.
+    if (process.env.ANTHROPIC_API_KEY) {
+      for (const l of unmatched.slice(0, 5)) {
+        try {
+          await sourceItem(supabase, profile.property_id, l.description, l.qty, l.unit);
+        } catch (e) {
+          console.error("background sourcing failed", l.description, e);
+        }
+      }
+    }
+    if (!autoApproved) {
+      const { data: dept } = await supabase.from("departments").select("name").eq("id", data.department_id).single();
+      await notifyRoles(supabase, ["manager", "admin"], user.id, `${dept?.name ?? "A department"} needs approval`, emailLayout(
+        `${profile.full_name ?? "Someone"} sent ${data.lines.length} item${data.lines.length === 1 ? "" : "s"} for approval`,
+        `<p style="margin:0 0 8px">${esc(dept?.name ?? "")} · estimated ${esc(fmt(total))}</p><ul style="margin:0;padding-left:18px">${data.lines.slice(0, 10).map((l) => `<li>${esc(String(l.qty))} × ${esc(l.description)}</li>`).join("")}</ul>`,
+        { label: "Review and approve", url: `${siteUrl()}/approvals` },
+      ));
+    }
+  });
+
   revalidatePath("/approvals");
-  return { ok: true as const };
+  revalidatePath("/purchasing");
+  return { ok: true as const, autoApproved: !!autoApproved };
+}
+
+const fmt = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function notifyRoles(supabase: any, roles: string[], exceptUserId: string | null, subject: string, html: string) {
+  if (!emailConfigured()) return;
+  const { data: people } = await supabase.from("profiles").select("id, email, role").in("role", roles);
+  const to = (people ?? []).filter((p: { id: string; email: string | null }) => p.email && p.id !== exceptUserId).map((p: { email: string }) => p.email);
+  if (to.length) await sendEmail({ to, subject, html });
 }
 
 const restockSchema = z.object({
@@ -120,36 +161,138 @@ export async function decideRequisition(input: z.infer<typeof decideSchema>) {
     .eq("status", "pending");
   if (error) return { error: "Couldn't save the decision." };
 
+  after(async () => {
+    if (!emailConfigured()) return;
+    const { data: req } = await supabase
+      .from("requisitions")
+      .select("created_by, departments(name), requisition_lines(qty, est_unit_price)")
+      .eq("id", requisition_id)
+      .single();
+    if (!req) return;
+    const dept = (req.departments as unknown as { name: string } | null)?.name ?? "Your department";
+    const lines = (req.requisition_lines ?? []) as { qty: number; est_unit_price: number | null }[];
+    const total = lines.reduce((s, l) => s + Number(l.qty) * Number(l.est_unit_price ?? 0), 0);
+    if (req.created_by && req.created_by !== user.id) {
+      const { data: requester } = await supabase.from("profiles").select("email").eq("id", req.created_by).single();
+      if (requester?.email) {
+        await sendEmail({
+          to: requester.email,
+          subject: decision === "approved" ? "Your request was approved" : "Your request was denied",
+          html: emailLayout(
+            decision === "approved" ? "Approved" : "Denied",
+            `<p style="margin:0">${esc(dept)} · ${lines.length} item${lines.length === 1 ? "" : "s"} · ${esc(fmt(total))}. ${decision === "approved" ? "It's on the order sheet for purchasing." : "Talk to your manager if you still need these."}</p>`,
+          ),
+        });
+      }
+    }
+    if (decision === "approved") {
+      await notifyRoles(supabase, ["purchasing"], user.id, `${dept} order approved`, emailLayout(
+        "New items on the order sheet",
+        `<p style="margin:0">${esc(dept)} · ${lines.length} item${lines.length === 1 ? "" : "s"} · ${esc(fmt(total))}</p>`,
+        { label: "Open purchasing", url: `${siteUrl()}/purchasing` },
+      ));
+    }
+  });
+
   revalidatePath("/approvals");
   revalidatePath("/purchasing");
   return { ok: true as const };
 }
 
-export async function markPoSent(formData: FormData) {
+const poSchema = z.object({
+  vendor_id: z.string().uuid(),
+  line_ids: z.array(z.string().uuid()).min(1).max(500),
+  to_email: z.string().trim().email().max(200).optional().or(z.literal("")),
+  email: z.boolean(),
+});
+
+/** Create a PO for a vendor's approved lines, and email it as a PDF when email is set up. */
+export async function sendPo(input: z.infer<typeof poSchema>) {
+  const parsed = poSchema.safeParse(input);
+  if (!parsed.success) return { error: "Check the vendor email." };
   const { supabase, user, profile } = await requireUser();
-  if (!canPurchase(profile.role)) return;
-  const vendorId = String(formData.get("vendor_id") || "") || null;
-  const lineIds = formData.getAll("line_id").map(String);
-  if (!lineIds.length) return;
+  if (!canPurchase(profile.role)) return { error: "Only purchasing can send POs." };
+  const { vendor_id, line_ids, email } = parsed.data;
+  const toEmail = parsed.data.to_email || null;
+
+  const { data: vendor } = await supabase.from("vendors").select("id, name, email").eq("id", vendor_id).single();
+  if (!vendor) return { error: "Vendor not found." };
+  if (toEmail && toEmail !== vendor.email) await supabase.from("vendors").update({ email: toEmail }).eq("id", vendor.id);
+  const sendTo = toEmail ?? vendor.email;
+  if (email && !sendTo) return { error: "Add the vendor's email first." };
 
   const { data: lines } = await supabase
     .from("requisition_lines")
-    .select("id, qty, est_unit_price, requisitions!inner(status)")
-    .in("id", lineIds)
+    .select("id, description, qty, unit, est_unit_price, requisitions!inner(status, note)")
+    .in("id", line_ids)
     .is("po_id", null)
     .eq("requisitions.status", "approved");
-  if (!lines?.length) return;
+  if (!lines?.length) return { error: "Those items were already ordered." };
   const total = lines.reduce((s, l) => s + Number(l.qty) * Number(l.est_unit_price ?? 0), 0);
 
   const { data: po, error } = await supabase
     .from("purchase_orders")
-    .insert({ property_id: profile.property_id, vendor_id: vendorId, status: "sent", total, created_by: user.id })
-    .select("id")
+    .insert({ property_id: profile.property_id, vendor_id: vendor.id, status: "sent", total, created_by: user.id, sent_to: email ? sendTo : null })
+    .select("id, po_number, created_at")
     .single();
-  if (error || !po) return;
-
+  if (error || !po) return { error: "Couldn't create the PO." };
   await supabase.from("requisition_lines").update({ po_id: po.id }).in("id", lines.map((l) => l.id));
+
+  let emailed = false;
+  let emailNote: string | null = null;
+  if (email) {
+    if (!emailConfigured()) {
+      emailNote = "Email isn't set up yet, so the PO was saved but not sent. Download the PDF and send it yourself.";
+    } else {
+      const { data: property } = await supabase.from("properties").select("name").eq("id", profile.property_id).single();
+      const pdf = await renderPoPdf(await poDataFor(supabase, po.id, property?.name ?? "Our property", vendor, profile.full_name ?? "Purchasing"));
+      const res = await sendEmail({
+        to: sendTo!,
+        replyTo: user.email ?? undefined,
+        subject: `Purchase order #${po.po_number} from ${property?.name ?? "us"}`,
+        html: emailLayout(`Purchase order #${po.po_number}`, `<p style="margin:0">Hi ${esc(vendor.name)}, please find our purchase order attached (${lines.length} item${lines.length === 1 ? "" : "s"}, estimated ${esc(fmt(total))}). Reply to this email to confirm pricing and delivery.</p>`),
+        attachments: [{ filename: `PO-${po.po_number}.pdf`, content: pdf }],
+      });
+      emailed = res.sent;
+      if (!res.sent) emailNote = `The PO was saved, but the email didn't go out (${res.reason}). Download the PDF and send it yourself.`;
+      else await supabase.from("purchase_orders").update({ emailed: true }).eq("id", po.id);
+    }
+  }
+
   revalidatePath("/purchasing");
+  return { ok: true as const, poId: po.id, poNumber: po.po_number, emailed, emailNote, sentTo: sendTo };
+}
+
+const deptSchema = z.object({
+  id: z.string().uuid(),
+  monthly_budget: z.number().min(0).max(10_000_000).nullable(),
+  auto_approve_limit: z.number().min(0).max(1_000_000).nullable(),
+});
+
+export async function updateDepartment(input: z.infer<typeof deptSchema>) {
+  const parsed = deptSchema.safeParse(input);
+  if (!parsed.success) return { error: "Check the amounts." };
+  const { supabase, profile } = await requireUser();
+  if (!canApprove(profile.role)) return { error: "Only managers can change this." };
+  const { id, ...rest } = parsed.data;
+  const { error } = await supabase.from("departments").update(rest).eq("id", id);
+  if (error) return { error: "Couldn't save." };
+  revalidatePath("/settings");
+  return { ok: true as const };
+}
+
+const vendorSchema = z.object({ id: z.string().uuid(), email: z.string().trim().email().max(200).or(z.literal("")) });
+
+export async function updateVendor(input: z.infer<typeof vendorSchema>) {
+  const parsed = vendorSchema.safeParse(input);
+  if (!parsed.success) return { error: "That email doesn't look right." };
+  const { supabase, profile } = await requireUser();
+  if (!canPurchase(profile.role)) return { error: "Only purchasing can change vendors." };
+  const { error } = await supabase.from("vendors").update({ email: parsed.data.email || null }).eq("id", parsed.data.id);
+  if (error) return { error: "Couldn't save." };
+  revalidatePath("/settings");
+  revalidatePath("/purchasing");
+  return { ok: true as const };
 }
 
 const adoptSchema = z.object({

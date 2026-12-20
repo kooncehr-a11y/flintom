@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Role } from "@/lib/supabase/server";
 import { signOut } from "./actions";
-import { CameraIcon, CartIcon, InboxIcon, Logo } from "./icons";
+import { CameraIcon, CartIcon, GearIcon, InboxIcon, Logo } from "./icons";
 
 export function Nav({ current, name, role, pendingCount }: { current: string; name: string; role: Role; pendingCount?: number }) {
   const links = [
@@ -26,6 +26,11 @@ export function Nav({ current, name, role, pendingCount }: { current: string; na
             ))}
           </nav>
           <div className="who">
+            {role !== "staff" && (
+              <Link href="/settings" className="btn btn-ghost btn-icon-sm" aria-label="Settings" aria-current={current === "/settings" ? "page" : undefined}>
+                <GearIcon size={20} />
+              </Link>
+            )}
             <span className="avatar" aria-hidden="true">{initials(name)}</span>
             <span className="who-text">
               <span className="who-name">{name}</span>

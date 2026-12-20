@@ -2,6 +2,9 @@ import { Nav } from "../nav";
 import { requireUser } from "@/lib/supabase/server";
 import { NewRequest } from "./new-request";
 
+// Room for background supplier searches that run after a request is sent.
+export const maxDuration = 300;
+
 export default async function NewPage() {
   const { supabase, profile } = await requireUser();
   const [{ data: departments }, { data: items }, { data: locations }, { count }] = await Promise.all([

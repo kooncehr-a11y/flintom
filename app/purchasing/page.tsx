@@ -3,6 +3,8 @@ import { PoButton } from "./po-button";
 import { CartIcon, DownloadIcon } from "../icons";
 import { canPurchase, requireUser } from "@/lib/supabase/server";
 import { money } from "@/lib/format";
+import { emailConfigured } from "@/lib/email";
+import { queryKey, type SourcingResult } from "@/lib/sourcing";
 import { combine, loadOrderSheet } from "./data";
 import { FindOptions } from "./find-options";
 
@@ -15,8 +17,16 @@ export default async function PurchasingPage() {
       .select("id, created_at, departments(name), requisition_lines(qty, est_unit_price)")
       .eq("status", "pending")
       .order("created_at"),
-    supabase.from("purchase_orders").select("id, created_at, total, vendors(name)").order("created_at", { ascending: false }).limit(5),
+    supabase.from("purchase_orders").select("id, po_number, created_at, total, emailed, sent_to, vendors(name)").order("created_at", { ascending: false }).limit(6),
   ]);
+
+  // Supplier options found in the background for items not in the catalog.
+  const unknownKeys = groups.filter((g) => !g.vendor_id).flatMap((g) => g.lines.map((l) => queryKey(l.description)));
+  const { data: sourced } = unknownKeys.length
+    ? await supabase.from("sourcing_results").select("query_key, summary, options, searched_at, status").in("query_key", unknownKeys)
+    : { data: [] as { query_key: string; summary: string | null; options: SourcingResult["options"]; searched_at: string; status: string }[] };
+  const sourcedByKey = new Map((sourced ?? []).map((r) => [r.query_key, r]));
+  const emailReady = emailConfigured();
 
   const grand = groups.reduce((s, g) => s + g.total, 0);
   const allowed = canPurchase(profile.role);
@@ -49,7 +59,7 @@ export default async function PurchasingPage() {
                         {g.vendor_id ? (g.email ? `PO goes to ${g.email}` : "Add a vendor email to send POs from here") : "Not in your catalog yet. Find options to compare suppliers and prices."}
                       </span>
                     </div>
-                    {allowed && g.vendor_id && <PoButton vendorId={g.vendor_id} vendor={g.vendor} lineIds={g.lines.map((l) => l.id)} />}
+                    {allowed && g.vendor_id && <PoButton vendorId={g.vendor_id} vendor={g.vendor} vendorEmail={g.email} lineIds={g.lines.map((l) => l.id)} emailReady={emailReady} />}
                   </div>
                   {!g.vendor_id ? (
                     <ul className="lines">
@@ -62,7 +72,16 @@ export default async function PurchasingPage() {
                             </div>
                           </div>
                           {allowed ? (
-                            <FindOptions description={r.description} qty={r.qty} unit={r.unit} lineIds={r.ids} />
+                            <FindOptions
+                              description={r.description}
+                              qty={r.qty}
+                              unit={r.unit}
+                              lineIds={r.ids}
+                              initial={(() => {
+                                const c = sourcedByKey.get(queryKey(r.description));
+                                return c ? { status: c.status, summary: c.summary ?? "", options: c.options ?? [], searched_at: c.searched_at } : null;
+                              })()}
+                            />
                           ) : (
                             <span className="small muted">Purchasing can look up suppliers for this item.</span>
                           )}
@@ -127,8 +146,11 @@ export default async function PurchasingPage() {
               {(recentPos ?? []).map((p) => {
                 const v = p.vendors as unknown as { name: string } | null;
                 return (
-                  <div key={p.id} className="row between small">
-                    <span>{v?.name ?? "Vendor"}</span>
+                  <div key={p.id} className="row between small" style={{ alignItems: "flex-start" }}>
+                    <div className="stack" style={{ gap: 0 }}>
+                      <a href={`/purchasing/po/${p.id}`} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 600 }}>PO #{p.po_number} · {v?.name ?? "Vendor"}</a>
+                      <span className="muted">{p.emailed ? `Emailed to ${p.sent_to}` : "Saved, not emailed"}</span>
+                    </div>
                     <span className="muted">{money(Number(p.total ?? 0))} · {new Date(p.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
                   </div>
                 );

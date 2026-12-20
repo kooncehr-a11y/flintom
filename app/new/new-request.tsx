@@ -77,7 +77,7 @@ function Requisition({ mode, departments, items }: { mode: "rec_sheet" | "manual
   const [preview, setPreview] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<null | "pending" | "auto">(null);
   const [saving, startSaving] = useTransition();
   const elapsed = useElapsed(reading);
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
@@ -156,8 +156,9 @@ function Requisition({ mode, departments, items }: { mode: "rec_sheet" | "manual
         lines: lines.map((l) => ({ item_id: l.item_id, description: l.description, qty: l.qty, unit: l.unit })),
       });
       if ("error" in res && res.error) return setError(res.error);
-      toast("Sent for approval");
-      setDone(true);
+      const auto = "autoApproved" in res && res.autoApproved;
+      toast(auto ? "Auto-approved · on the order sheet" : "Sent for approval");
+      setDone(auto ? "auto" : "pending");
       setLines([]);
       setPreview(null);
       setNote("");
@@ -168,12 +169,16 @@ function Requisition({ mode, departments, items }: { mode: "rec_sheet" | "manual
   if (done) {
     return (
       <div className="card card-pad stack" role="status" style={{ alignItems: "flex-start" }}>
-        <span className="pill pill-good">Sent</span>
-        <h2>Your manager has it</h2>
-        <p className="muted">It's waiting under Approvals. You'll see it in Purchasing once it's approved.</p>
+        <span className="pill pill-good">{done === "auto" ? "Auto-approved" : "Sent"}</span>
+        <h2>{done === "auto" ? "Approved automatically" : "Your manager has it"}</h2>
+        <p className="muted">
+          {done === "auto"
+            ? "It's within your department's auto-approve limit, so it went straight to the order sheet."
+            : "It's waiting under Approvals. You'll see it in Purchasing once it's approved."}
+        </p>
         <div className="row wrap">
-          <button className="btn btn-primary" onClick={() => setDone(false)}>Start another</button>
-          <Link className="btn" href="/approvals">View approvals</Link>
+          <button className="btn btn-primary" onClick={() => setDone(null)}>Start another</button>
+          <Link className="btn" href={done === "auto" ? "/purchasing" : "/approvals"}>{done === "auto" ? "View order sheet" : "View approvals"}</Link>
         </div>
       </div>
     );

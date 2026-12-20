@@ -1,33 +1,49 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { adoptSourcingOption } from "../actions";
 import { money } from "@/lib/format";
 import { useToast } from "../toast";
 import { SearchIcon } from "../icons";
-import type { SourcingOption } from "../api/find-options/route";
+import type { SourcingOption } from "@/lib/sourcing";
 
-export function FindOptions({ description, qty, unit, lineIds }: { description: string; qty: number; unit: string | null; lineIds: string[] }) {
-  const [state, setState] = useState<"idle" | "loading" | "done">("idle");
-  const [options, setOptions] = useState<SourcingOption[]>([]);
-  const [summary, setSummary] = useState("");
-  const [searchedAt, setSearchedAt] = useState<string | null>(null);
+type Initial = { status: string; summary: string; options: SourcingOption[]; searched_at: string } | null;
+
+export function FindOptions({ description, qty, unit, lineIds, initial }: { description: string; qty: number; unit: string | null; lineIds: string[]; initial?: Initial }) {
+  const ready = initial?.status === "ready";
+  const searchingInBackground = initial?.status === "searching" && Date.now() - new Date(initial.searched_at).getTime() < 3 * 60_000;
+  const [state, setState] = useState<"idle" | "loading" | "done">(ready ? "done" : searchingInBackground ? "loading" : "idle");
+  const [options, setOptions] = useState<SourcingOption[]>(ready ? initial!.options : []);
+  const [summary, setSummary] = useState(ready ? initial!.summary : "");
+  const [searchedAt, setSearchedAt] = useState<string | null>(ready ? initial!.searched_at : null);
   const [error, setError] = useState<string | null>(null);
   const [itemName, setItemName] = useState(description);
   const [saving, start] = useTransition();
   const toast = useToast();
 
-  async function search() {
+  // If the background search is still running, check back for its result.
+  useEffect(() => {
+    if (!searchingInBackground) return;
+    const id = setTimeout(() => search(false), 4000);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function search(force = false) {
     setError(null);
     setState("loading");
     try {
       const res = await fetch("/api/find-options", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ description, qty, unit }),
+        body: JSON.stringify({ description, qty, unit, force }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Couldn't find options.");
+      if (data.pending) {
+        setTimeout(() => search(false), 5000);
+        return;
+      }
       setOptions(data.options);
       setSummary(data.summary);
       setSearchedAt(data.searched_at);
@@ -57,16 +73,17 @@ export function FindOptions({ description, qty, unit, lineIds }: { description: 
   if (state === "idle") {
     return (
       <div className="stack" style={{ gap: 6 }}>
-        <button className="btn" onClick={search}><SearchIcon size={18} />Find options</button>
+        <button className="btn" onClick={() => search(false)}><SearchIcon size={18} />Find options</button>
         {error && <p className="error" role="alert">{error}</p>}
       </div>
     );
   }
-  if (state === "loading") return <p className="small muted" role="status">Searching suppliers… this takes 20–60 seconds.</p>;
+  if (state === "loading") return <p className="small muted" role="status">Searching suppliers… this usually takes under a minute.</p>;
 
   const cheapest = options[0]?.unit_price;
   return (
     <div className="stack" style={{ gap: 10 }}>
+      {ready && searchedAt === initial?.searched_at && <span className="pill pill-accent" style={{ alignSelf: "flex-start" }}>Found automatically when this was requested</span>}
       {summary && <p className="small muted">{summary}</p>}
       {options.length === 0 && <p className="small">No priced options found. Try a more specific name.</p>}
       {options.length > 0 && (
@@ -102,7 +119,7 @@ export function FindOptions({ description, qty, unit, lineIds }: { description: 
         Prices are from the web{searchedAt ? ` as of ${new Date(searchedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : ""} and can change. Check the listing before ordering. Nothing is bought automatically.
       </p>
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="btn" onClick={search}>Search again</button>
+      <button className="btn" onClick={() => search(true)}>Search again</button>
     </div>
   );
 }
