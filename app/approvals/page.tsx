@@ -1,0 +1,77 @@
+import { Nav } from "../nav";
+import { canApprove, requireUser } from "@/lib/supabase/server";
+import { ApprovalCard, type PendingReq } from "./approval-card";
+
+export default async function ApprovalsPage() {
+  const { supabase, profile } = await requireUser();
+
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  monthStart.setHours(0, 0, 0, 0);
+  const weekAgo = new Date(Date.now() - 7 * 24 * 3600 * 1000);
+
+  const [{ data: pending }, { data: departments }, { data: approvedThisMonth }, { data: recentLines }] = await Promise.all([
+    supabase
+      .from("requisitions")
+      .select("id, created_at, note, source, department_id, departments(name), profiles:created_by(full_name), requisition_lines(id, item_id, description, qty, unit, est_unit_price)")
+      .eq("status", "pending")
+      .order("created_at"),
+    supabase.from("departments").select("id, name, monthly_budget"),
+    supabase
+      .from("requisitions")
+      .select("department_id, requisition_lines(qty, est_unit_price)")
+      .eq("status", "approved")
+      .gte("decided_at", monthStart.toISOString()),
+    supabase
+      .from("requisition_lines")
+      .select("item_id, requisitions!inner(status, decided_at)")
+      .eq("requisitions.status", "approved")
+      .gte("requisitions.decided_at", weekAgo.toISOString())
+      .not("item_id", "is", null),
+  ]);
+
+  const spent = new Map<string, number>();
+  for (const r of approvedThisMonth ?? []) {
+    const sum = (r.requisition_lines ?? []).reduce((s, l) => s + Number(l.qty) * Number(l.est_unit_price ?? 0), 0);
+    if (r.department_id) spent.set(r.department_id, (spent.get(r.department_id) ?? 0) + sum);
+  }
+  const recentCount = new Map<string, number>();
+  for (const l of recentLines ?? []) if (l.item_id) recentCount.set(l.item_id, (recentCount.get(l.item_id) ?? 0) + 1);
+  const budgets = new Map((departments ?? []).map((d) => [d.id, d.monthly_budget == null ? null : Number(d.monthly_budget)]));
+
+  const reqs: PendingReq[] = (pending ?? []).map((r) => {
+    const dept = r.departments as unknown as { name: string } | null;
+    const who = r.profiles as unknown as { full_name: string | null } | null;
+    return {
+      id: r.id,
+      created_at: r.created_at,
+      note: r.note,
+      source: r.source,
+      department: dept?.name ?? "No department",
+      requester: who?.full_name ?? "Someone",
+      budget: r.department_id ? budgets.get(r.department_id) ?? null : null,
+      spent: r.department_id ? spent.get(r.department_id) ?? 0 : 0,
+      lines: (r.requisition_lines ?? []).map((l) => ({
+        id: l.id,
+        description: l.description,
+        qty: Number(l.qty),
+        unit: l.unit,
+        price: l.est_unit_price == null ? null : Number(l.est_unit_price),
+        recentOrders: l.item_id ? recentCount.get(l.item_id) ?? 0 : 0,
+        unmatched: !l.item_id,
+      })),
+    };
+  });
+
+  return (
+    <>
+      <Nav current="/approvals" name={profile.full_name ?? "You"} role={profile.role} pendingCount={reqs.length} />
+      <main className="shell narrow">
+        <h1>Approvals</h1>
+        {!canApprove(profile.role) && <p className="muted">You can see requests here. Managers approve them.</p>}
+        {reqs.length === 0 && <div className="card card-pad muted">Nothing waiting. New requests show up here.</div>}
+        {reqs.map((r) => <ApprovalCard key={r.id} req={r} canDecide={canApprove(profile.role)} />)}
+      </main>
+    </>
+  );
+}
