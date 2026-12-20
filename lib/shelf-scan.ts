@@ -147,8 +147,19 @@ function tally(out: ScanOut): Map<string, Tally> {
 }
 
 /** Pair up the same product across two scans even when they named it a little differently ("navy" vs "blue"). */
+const FILLER = new Set(["and", "with", "the", "of", "for", "in", "a", "an", "pack", "pk", "each", "set"]);
+/** Words for comparing names: plurals folded (balls→ball, tees→tee), filler dropped. */
 function words(s: string) {
-  return new Set(norm(s).split(" ").filter((w) => w.length > 1));
+  return new Set(
+    s
+      .toLowerCase()
+      .replace(POSITION, " ")
+      .replace(/[^a-z0-9%]+/g, " ")
+      .split(" ")
+      .filter((w) => w.length > 1 && !FILLER.has(w))
+      .map((w) => (w.length > 3 && w.endsWith("es") && !w.endsWith("ses") ? w.slice(0, -1) : w))
+      .map((w) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)),
+  );
 }
 function similarity(a: string, b: string) {
   const A = words(a);
@@ -171,7 +182,9 @@ function pairScans(a: Map<string, Tally>, b: Map<string, Tally>) {
   const candidates: { x: Tally; y: Tally; sim: number }[] = [];
   for (const x of leftA) for (const y of leftB.values()) {
     const sameIndex = x.index != null && x.index === y.index;
-    const sim = sameIndex ? 1 : similarity(x.label, y.label);
+    const sameShelf = [...x.where].some((w) => y.where.has(w));
+    // Same shelf counts for a lot: two reads of one spot rarely name it identically.
+    const sim = sameIndex ? 1 : similarity(x.label, y.label) + (sameShelf ? 0.2 : 0);
     if (sim >= 0.6) candidates.push({ x, y, sim });
   }
   candidates.sort((p, q) => q.sim - p.sim);

@@ -424,6 +424,11 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
   function setCount(itemId: string, count: number) {
     setCounts((cs) => ({ ...(cs ?? {}), [itemId]: { count: Math.max(0, count), confident: true } }));
   }
+  /** Change the order; what "full" means for this spot moves with it (full = there now + order). */
+  function setAdd(i: number, add: number) {
+    setOpen((o) => (o ? { ...o, lines: o.lines.map((l, n) => (n === i ? { ...l, add: Math.max(0, add), full: l.present + Math.max(0, add), confident: true } : l)) } : o));
+  }
+
   /** Change what's there now or what full is; the order is always full minus now. */
   function setLine(i: number, patch: { present?: number; full?: number }) {
     setOpen((o) =>
@@ -548,7 +553,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
             <span className="capture-icon"><ShelfIcon size={26} /></span>
             <div className="stack" style={{ gap: 2 }}>
               <strong>Snap the whole shelf</strong>
-              <span className="small muted" style={{ fontSize: 11 }}>Reader v5</span>
+              <span className="small muted" style={{ fontSize: 11 }}>Reader v6</span>
               <span className="small muted">
                 {location ? "Front on, everything in frame. Claude counts it against full stock." : "Stand back and shoot a little from above, so the shelf floor in front of each item shows. Claude sees what's missing."}
               </span>
@@ -572,29 +577,30 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
 
       {open && (
         <div className="card">
-          <div className="card-head"><span className="small muted">{open.layout || "Read from your photo."} Check Now and Full; the order is the difference.</span></div>
+          <div className="card-head"><span className="small muted">Tap Why? on any line to see what it saw. Fix an order with − / +.</span></div>
           {open.lines.length === 0 ? (
             <p className="card-pad muted">Couldn't make out any products. Try again with the whole shelf in frame.</p>
           ) : (
             <ul className="lines">
               {open.lines.map((l, i) => (
-                <li key={i} className={l.confident ? undefined : "flag"} style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
-                  <div className="row between" style={{ alignItems: "flex-start" }}>
-                    <div className="line-main">
-                      <span className="line-title">{l.name}</span>
-                      {l.why && <span className="small muted">{l.why}</span>}
-                    </div>
-                    <span className={`pill ${l.add ? "pill-warn" : "pill-good"}`} style={{ flex: "none" }}>{l.add ? `Order ${l.add}` : "Full"}</span>
+                <li key={i} className={l.confident ? undefined : "flag"}>
+                  <div className="line-main">
+                    <span className="line-title">{l.name}</span>
+                    <span className="small muted">
+                      {l.present} there · holds {l.present + l.add}
+                      {!l.confident && <span className="pill pill-warn" style={{ marginLeft: 8 }}>Check</span>}
+                    </span>
+                    {l.why && (
+                      <details className="small muted">
+                        <summary style={{ cursor: "pointer", width: "fit-content" }}>Why?</summary>
+                        {l.why.replace(/ · two scans disagreed, check$|^two scans disagreed, check$/, "")}
+                        {!l.confident && " The two reads didn't agree on this one."}
+                      </details>
+                    )}
                   </div>
-                  <div className="row" style={{ gap: 16, flexWrap: "wrap" }}>
-                    <div className="row" style={{ gap: 8 }}>
-                      <span className="small muted" style={{ width: 34 }}>Now</span>
-                      <Stepper label={`${l.name} there now`} value={l.present} onChange={(v) => setLine(i, { present: v })} />
-                    </div>
-                    <div className="row" style={{ gap: 8 }}>
-                      <span className="small muted" style={{ width: 34 }}>Full</span>
-                      <Stepper label={`${l.name} when full`} value={l.full} onChange={(v) => setLine(i, { full: v })} />
-                    </div>
+                  <div className="stack" style={{ gap: 2, alignItems: "center" }}>
+                    <span className="small muted">Order</span>
+                    <Stepper label={`${l.name} to order`} value={l.add} onChange={(v) => setAdd(i, v)} />
                   </div>
                 </li>
               ))}
@@ -605,7 +611,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
               <label className="field">
                 Save this spot as (optional)
                 <input value={spotName} onChange={(e) => setSpotName(e.target.value)} placeholder="e.g. Gift shop drinkware shelf" />
-                <span className="small muted">Check the Full numbers once. Saved spots remember them, so next time only the count is new.</span>
+                <span className="small muted">Saved spots remember how many each item holds, so next time it only has to count.</span>
               </label>
             )}
             <button className="btn btn-primary btn-block" onClick={submit} disabled={saving || addTotal === 0 || !departmentId}>
