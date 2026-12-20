@@ -574,7 +574,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
             <span className="capture-icon"><ShelfIcon size={26} /></span>
             <div className="stack" style={{ gap: 2 }}>
               <strong>Snap the whole shelf, front on</strong>
-              <span className="small muted" style={{ fontSize: 11 }}>Reader v7</span>
+              <span className="small muted" style={{ fontSize: 11 }}>Reader v8</span>
               <span className="small muted">
                 {location ? "Front on, everything in frame. Claude counts it against full stock." : "Step back and shoot it straight on, everything in frame. Next it asks for one from above to see depth."}
               </span>
@@ -628,7 +628,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
                     {l.why && (
                       <details className="small muted">
                         <summary style={{ cursor: "pointer", width: "fit-content" }}>Why?</summary>
-                        {l.why.replace(/ · two scans disagreed, check$|^two scans disagreed, check$/, "")}
+                        {l.why.replace(/ · two reads didn't agree$/, "")}
                         {!l.confident && " The two reads didn't agree on this one."}
                       </details>
                     )}

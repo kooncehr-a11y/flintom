@@ -44,10 +44,12 @@ export async function runShelfTests() {
     supabase.from("items").select("name, unit").order("name").limit(400),
   ]);
   const known = (catalog ?? []).map((c, n) => ({ n, name: c.name, unit: c.unit }));
+  const { data: sizeRows } = await supabase.from("product_sizes").select("key, width_in").limit(2000);
+  const sizes = new Map((sizeRows ?? []).map((r) => [r.key as string, Number(r.width_in)]));
   const anthropic = new Anthropic();
   const outcomes = await Promise.allSettled(
     (tests ?? []).map(async (t) => {
-      const r = await scanShelf(anthropic, t.image, "image/jpeg", (t.strips as string[]) ?? [], known);
+      const r = await scanShelf(anthropic, t.image, "image/jpeg", (t.strips as string[]) ?? [], known, false, undefined, sizes);
       const result = scoreTest(t.expected as Expected[], r.lines.map((l) => ({ label: l.index != null ? known[l.index]?.name ?? l.label : l.label, missing: l.missing })));
       const score = result.total ? result.hits / result.total : 1;
       await supabase

@@ -2,7 +2,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { scanShelf } from "@/lib/shelf-scan";
+import { after } from "next/server";
+import { scanShelf, type ScanLine } from "@/lib/shelf-scan";
+import { lookupSize, sizeKey } from "@/lib/product-size";
 
 export const maxDuration = 120;
 
@@ -293,8 +295,10 @@ function closeups(strips: string[], label = "Close-ups of the same photo") {
 async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string, media_type: Media, strips: string[] = [], angled?: { image: string; strips: string[] }) {
   const { data: catalog } = await supabase.from("items").select("id, name, unit").order("name").limit(400);
   const list = (catalog ?? []).map((c, n) => ({ n, ...c }));
-  const r = await scanShelf(anthropic, image, media_type, strips, list.map((l) => ({ n: l.n, name: l.name, unit: l.unit })), false, angled);
+  const sizes = await loadSizes(supabase);
+  const r = await scanShelf(anthropic, image, media_type, strips, list.map((l) => ({ n: l.n, name: l.name, unit: l.unit })), false, angled, sizes);
   if (r.photo_kind === "sheet") return { photo_kind: "sheet" as const };
+  learnSizes(supabase, anthropic, r.lines, sizes, (l) => (l.index != null ? list.find((c) => c.n === l.index)?.name ?? l.label : l.label));
   return {
     open: true as const,
     layout: r.layout,
@@ -308,7 +312,7 @@ async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string
         missing: l.missing,
         full: l.full,
         confident: l.confident,
-        why: `${l.evidence ? l.evidence.slice(0, 140) : ""}${l.confident ? "" : `${l.evidence ? " · " : ""}two scans disagreed, check`}`,
+        why: `${l.evidence ? l.evidence.slice(0, 140) : ""}${l.offBy && l.measured != null ? ` · measuring with the product's size says about ${l.measured} fit` : ""}${l.confident ? "" : " · two reads didn't agree"}`,
       };
     }),
   };
@@ -326,7 +330,9 @@ async function countShelf(supabase: Supa, anthropic: Anthropic, image: string, m
     const item = p.items as unknown as { id: string; name: string; unit: string };
     return { n, id: item.id, name: item.name, unit: item.unit, par: p.par };
   });
-  const r = await scanShelf(anthropic, image, media_type, strips, list.map((l) => ({ n: l.n, name: l.name, unit: l.unit })), true, angled);
+  const sizes = await loadSizes(supabase);
+  const r = await scanShelf(anthropic, image, media_type, strips, list.map((l) => ({ n: l.n, name: l.name, unit: l.unit })), true, angled, sizes);
+  learnSizes(supabase, anthropic, r.lines, sizes, (l) => (l.index != null ? list.find((x) => x.n === l.index)?.name ?? l.label : l.label));
   if (r.photo_kind === "sheet") return { photo_kind: "sheet" as const, counts: [] };
   return {
     unlisted: r.lines.filter((l) => l.index == null || !list.some((x) => x.n === l.index)).map((l) => l.label),
@@ -342,4 +348,29 @@ async function countShelf(supabase: Supa, anthropic: Anthropic, image: string, m
       };
     }),
   };
+}
+
+/** Saved product sizes for this property, keyed for matching against names read off a shelf. */
+async function loadSizes(supabase: Supa) {
+  const { data } = await supabase.from("product_sizes").select("key, width_in").limit(2000);
+  return new Map((data ?? []).map((r) => [r.key as string, Number(r.width_in)]));
+}
+
+/** After the response: look up real sizes for products seen for the first time, so the next photo is measured with them. */
+function learnSizes(supabase: Supa, anthropic: Anthropic, lines: ScanLine[], known: Map<string, number>, names: (l: ScanLine) => string) {
+  const fresh = [...new Set(lines.map(names))].filter((n) => n && !known.has(sizeKey(n))).slice(0, 8);
+  if (!fresh.length) return;
+  after(async () => {
+    const { data: me } = await supabase.from("profiles").select("property_id").maybeSingle();
+    if (!me?.property_id) return;
+    await Promise.allSettled(
+      fresh.map(async (name) => {
+        const size = await lookupSize(anthropic, name);
+        if (!size) return;
+        await supabase
+          .from("product_sizes")
+          .upsert({ property_id: me.property_id, key: sizeKey(name), name, ...size, updated_at: new Date().toISOString() }, { onConflict: "property_id,key" });
+      }),
+    );
+  });
 }
