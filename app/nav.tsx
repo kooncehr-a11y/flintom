@@ -12,9 +12,11 @@ type NavLink = { href: string; label: string; icon: React.ReactNode; badge?: num
  */
 export async function Nav({ current, name, role, pendingCount, actions }: { current: string; name: string; role: Role; pendingCount?: number; actions?: React.ReactNode }) {
   const supabase = await createClient();
-  const { data: property } = await supabase.from("properties").select("name").maybeSingle();
+  const { data: property } = await supabase.from("properties").select("name, auto_approve_on, auto_approve_until").maybeSingle();
   const propertyName = property?.name ?? "Your property";
   const office = role !== "staff";
+  const autoOn = !!property?.auto_approve_on && (!property.auto_approve_until || new Date(property.auto_approve_until) > new Date());
+  const autoUntil = autoOn && property?.auto_approve_until ? untilLabel(property.auto_approve_until) : null;
   const desk: NavLink[] = [
     ...(office ? [{ href: "/dashboard", label: "Overview", icon: <HomeIcon /> }] : []),
     { href: "/my", label: "My requests", icon: <ListIcon /> },
@@ -101,6 +103,11 @@ export async function Nav({ current, name, role, pendingCount, actions }: { curr
         <div className="crumbs">
           {title ? <strong className="deskbar-title">{title}</strong> : <span>{propertyName}</span>}
         </div>
+        {autoOn && (
+          <Link href="/approvals" className="pill pill-accent" title="New requests within the limits are approved without a manager">
+            Auto-approve on{autoUntil ? ` until ${autoUntil}` : ""}
+          </Link>
+        )}
         {canApprove(role) && (pendingCount ?? 0) > 0 && (
           <Link href="/approvals" className="pill pill-warn">{pendingCount} waiting for approval</Link>
         )}
@@ -156,4 +163,13 @@ export function EmptyState({ icon, title, children }: { icon: React.ReactNode; t
       {children && <p className="muted small">{children}</p>}
     </div>
   );
+}
+
+/** "6:00 PM" today, "Sat 9:00 AM" later. Hotel time (Pacific) since the server runs in UTC. */
+export function untilLabel(iso: string) {
+  const d = new Date(iso);
+  const tz = "America/Los_Angeles";
+  const day = (x: Date) => x.toLocaleDateString("en-US", { timeZone: tz });
+  const time = d.toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" });
+  return day(d) === day(new Date()) ? time : `${d.toLocaleDateString("en-US", { timeZone: tz, weekday: "short" })} ${time}`;
 }

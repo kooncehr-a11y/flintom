@@ -1,3 +1,5 @@
+import { AutoApprove } from "./auto-approve";
+import { untilLabel } from "../nav";
 import { EmptyState, Nav } from "../nav";
 import { InboxIcon } from "../icons";
 import { canApprove, requireUser } from "@/lib/supabase/server";
@@ -30,6 +32,19 @@ export default async function ApprovalsPage() {
       .gte("requisitions.decided_at", weekAgo.toISOString())
       .not("item_id", "is", null),
   ]);
+
+  const { data: prop } = await supabase.from("properties").select("auto_approve_on, auto_approve_until, auto_approve_max, auto_approve_budget_guard, auto_approve_by").maybeSingle();
+  const autoOn = !!prop?.auto_approve_on && (!prop.auto_approve_until || new Date(prop.auto_approve_until) > new Date());
+  const { data: autoBy } = autoOn && prop?.auto_approve_by
+    ? await supabase.from("profiles").select("full_name").eq("id", prop.auto_approve_by).maybeSingle()
+    : { data: null };
+  const autoState = {
+    on: autoOn,
+    untilLabel: autoOn && prop?.auto_approve_until ? untilLabel(prop.auto_approve_until) : null,
+    max: prop?.auto_approve_max == null ? null : Number(prop.auto_approve_max),
+    guard: prop?.auto_approve_budget_guard ?? true,
+    byName: autoBy?.full_name ?? null,
+  };
 
   if (pendingError) console.error("approvals: pending query failed", pendingError);
 
@@ -79,6 +94,7 @@ export default async function ApprovalsPage() {
         <div className="page-head">
                     <h1>{reqs.length ? `${reqs.length} waiting on you` : "You're all caught up"}</h1>
         </div>
+        {canApprove(profile.role) && <AutoApprove state={autoState} waiting={reqs.length} />}
         {!canApprove(profile.role) && <p className="muted">You can see requests here. Managers approve them.</p>}
         {reqs.length === 0 && (
           <EmptyState icon={<InboxIcon size={24} />} title="Nothing to approve">

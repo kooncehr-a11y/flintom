@@ -4,6 +4,7 @@ type Supa = Awaited<ReturnType<typeof createClient>>;
 
 export type SheetLine = {
   id: string;
+  item_id: string | null;
   description: string;
   qty: number;
   unit: string | null;
@@ -18,7 +19,7 @@ export type VendorGroup = { vendor_id: string | null; vendor: string; email: str
 export async function loadOrderSheet(supabase: Supa): Promise<VendorGroup[]> {
   const { data, error } = await supabase
     .from("requisition_lines")
-    .select("id, description, qty, unit, est_unit_price, items(vendor_id, vendors(name, email, order_days)), requisitions!inner(status, source, departments(name), locations(name))")
+    .select("id, item_id, description, qty, unit, est_unit_price, items(vendor_id, vendors(name, email, order_days)), requisitions!inner(status, source, departments(name), locations(name))")
     .eq("requisitions.status", "approved")
     .is("po_id", null);
   if (error) console.error("purchasing: order sheet query failed", error);
@@ -41,6 +42,7 @@ export async function loadOrderSheet(supabase: Supa): Promise<VendorGroup[]> {
     const g = groups.get(key)!;
     const line: SheetLine = {
       id: row.id,
+      item_id: row.item_id ?? null,
       description: row.description,
       qty: Number(row.qty),
       unit: row.unit,

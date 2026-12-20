@@ -324,3 +324,22 @@ table.t .num { text-align: right; white-space: nowrap; }
 .attn-text span { font-size: 12.5px; color: var(--muted); }
 .chev { color: var(--muted); }
 details.table-view summary { cursor: pointer; font-size: 12.5px; color: var(--muted); padding: 0 20px 14px; }
+
+/* Auto-approve and recommended orders */
+.auto-card { margin-bottom: 16px; }
+.auto-card.is-on { border-color: color-mix(in srgb, var(--good) 35%, var(--line)); }
+.auto-row { padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; }
+.auto-row h2 { font-size: 15px; }
+.auto-row p { max-width: 62ch; }
+.auto-form { padding: 16px 20px 20px; border-top: 1px solid var(--line-soft); display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: end; }
+.auto-form > .check, .auto-form > p, .auto-form > .row { grid-column: 1 / -1; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--ink-2); cursor: pointer; }
+.check input { margin-top: 3px; accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+.error-text { color: var(--bad); }
+.plan-vendor { padding: 12px 20px; border-top: 1px solid var(--line-soft); }
+.plan-vendor:first-of-type { border-top: 0; }
+.plan-lines { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
+.plan-lines li { display: flex; gap: 12px; justify-content: space-between; color: var(--ink-2); }
+.plan-lines .num { font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.plan-switch { color: var(--good); font-size: 12.5px; }
+.plan-foot { padding: 14px 20px; border-top: 1px solid var(--line); background: var(--bg); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }

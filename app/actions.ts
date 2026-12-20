@@ -7,6 +7,7 @@ import { emailConfigured, emailLayout, esc, sendEmail, siteUrl } from "@/lib/ema
 import { renderPoPdf } from "@/lib/po-pdf";
 import { poDataFor } from "@/lib/po-data";
 import { sourceItem } from "@/lib/sourcing";
+import { buildOrderPlan } from "@/lib/order-plan";
 import { z } from "zod";
 import { canApprove, canPurchase, createClient, requireUser } from "@/lib/supabase/server";
 
@@ -78,6 +79,7 @@ export async function createRequisition(input: z.infer<typeof requisitionSchema>
   const unmatched = data.lines.filter((l) => !(l.item_id && byId.get(l.item_id)));
   const total = data.lines.reduce((s, l) => s + l.qty * Number((l.item_id && byId.get(l.item_id)?.last_price) ?? 0), 0);
   after(async () => {
+    if (autoApproved) await autoOrder(supabase, profile.property_id);
     // Look up suppliers for items not in the catalog, so options are ready when purchasing opens the page.
     if (process.env.ANTHROPIC_API_KEY) {
       for (const l of unmatched.slice(0, 5)) {
@@ -123,9 +125,11 @@ export async function submitRestock(input: z.infer<typeof restockSchema>) {
   if (!parsed.success) return { error: "Invalid restock." };
   const lines = parsed.data.lines.filter((l) => l.qty > 0);
   if (!lines.length) return { error: "Everything is at par. Nothing to order." };
-  const { supabase } = await requireUser();
-  const { error } = await supabase.rpc("submit_restock", { p_location_id: parsed.data.location_id, p_lines: lines });
+  const { supabase, profile } = await requireUser();
+  const { data: reqId, error } = await supabase.rpc("submit_restock", { p_location_id: parsed.data.location_id, p_lines: lines });
   if (error) return { error: "Couldn't save the restock. Try again." };
+  if (reqId) await supabase.rpc("try_auto_approve", { p_requisition_id: reqId });
+  after(() => autoOrder(supabase, profile.property_id));
   revalidatePath("/purchasing");
   revalidatePath("/approvals");
   return { ok: true as const };
@@ -185,6 +189,7 @@ export async function decideRequisition(input: z.infer<typeof decideSchema>) {
         });
       }
     }
+    if (decision === "approved") await autoOrder(supabase, profile.property_id);
     if (decision === "approved") {
       await notifyRoles(supabase, ["purchasing"], user.id, `${dept} order approved`, emailLayout(
         "New items on the order sheet",
@@ -204,7 +209,44 @@ const poSchema = z.object({
   line_ids: z.array(z.string().uuid()).min(1).max(500),
   to_email: z.string().trim().email().max(200).optional().or(z.literal("")),
   email: z.boolean(),
+  prices: z.record(z.string().uuid(), z.number().min(0).max(1_000_000)).optional(),
 });
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Supa = any;
+
+/** Make a PO for these approved lines (at the given prices) and email it as a PDF when email is set up. */
+async function placePo(supabase: Supa, opts: { vendor: { id: string; name: string; email: string | null }; lineIds: string[]; prices?: Record<string, number>; email: boolean; sendTo: string | null; replyTo?: string; senderName: string; propertyId: string; auto?: boolean }) {
+  const { data: rows, error } = await supabase.rpc("create_po_auto", {
+    p_vendor_id: opts.vendor.id, p_line_ids: opts.lineIds, p_sent_to: opts.email ? opts.sendTo : null, p_prices: opts.prices ?? {},
+  });
+  const po = (rows ?? [])[0] as { id: string; po_number: number } | undefined;
+  if (error) console.error("create_po_auto failed", error);
+  if (!po) return { error: error ? "Couldn't create the PO." : "Those items were already ordered." };
+
+  let emailed = false;
+  let emailNote: string | null = null;
+  if (opts.email) {
+    if (!emailConfigured()) {
+      emailNote = "Email isn't set up yet, so the PO was saved but not sent. Download the PDF and send it yourself.";
+    } else {
+      const { data: property } = await supabase.from("properties").select("name").eq("id", opts.propertyId).single();
+      const { data: totalRow } = await supabase.from("purchase_orders").select("total").eq("id", po.id).single();
+      const pdf = await renderPoPdf(await poDataFor(supabase, po.id, property?.name ?? "Our property", opts.vendor, opts.senderName));
+      const res = await sendEmail({
+        to: opts.sendTo!,
+        replyTo: opts.replyTo,
+        subject: `Purchase order #${po.po_number} from ${property?.name ?? "us"}`,
+        html: emailLayout(`Purchase order #${po.po_number}`, `<p style="margin:0">Hi ${esc(opts.vendor.name)}, please find our purchase order attached (${opts.lineIds.length} item${opts.lineIds.length === 1 ? "" : "s"}, estimated ${esc(fmt(Number(totalRow?.total ?? 0)))}). Reply to this email to confirm pricing and delivery.</p>`),
+        attachments: [{ filename: `PO-${po.po_number}.pdf`, content: pdf }],
+      });
+      emailed = res.sent;
+      if (!res.sent) emailNote = `The PO was saved, but the email didn't go out (${res.reason}). Download the PDF and send it yourself.`;
+      else await supabase.rpc("mark_po_emailed", { p_po_id: po.id });
+    }
+  }
+  return { ok: true as const, poId: po.id, poNumber: po.po_number, emailed, emailNote, sentTo: opts.sendTo };
+}
 
 /** Create a PO for a vendor's approved lines, and email it as a PDF when email is set up. */
 export async function sendPo(input: z.infer<typeof poSchema>) {
@@ -212,7 +254,7 @@ export async function sendPo(input: z.infer<typeof poSchema>) {
   if (!parsed.success) return { error: "Check the vendor email." };
   const { supabase, user, profile } = await requireUser();
   if (!canPurchase(profile.role)) return { error: "Only purchasing can send POs." };
-  const { vendor_id, line_ids, email } = parsed.data;
+  const { vendor_id, line_ids, email, prices } = parsed.data;
   const toEmail = parsed.data.to_email || null;
 
   const { data: vendor } = await supabase.from("vendors").select("id, name, email").eq("id", vendor_id).single();
@@ -221,46 +263,82 @@ export async function sendPo(input: z.infer<typeof poSchema>) {
   const sendTo = toEmail ?? vendor.email;
   if (email && !sendTo) return { error: "Add the vendor's email first." };
 
-  const { data: lines } = await supabase
-    .from("requisition_lines")
-    .select("id, description, qty, unit, est_unit_price, requisitions!inner(status, note)")
-    .in("id", line_ids)
-    .is("po_id", null)
-    .eq("requisitions.status", "approved");
-  if (!lines?.length) return { error: "Those items were already ordered." };
-  const total = lines.reduce((s, l) => s + Number(l.qty) * Number(l.est_unit_price ?? 0), 0);
-
-  const { data: po, error } = await supabase
-    .from("purchase_orders")
-    .insert({ property_id: profile.property_id, vendor_id: vendor.id, status: "sent", total, created_by: user.id, sent_to: email ? sendTo : null })
-    .select("id, po_number, created_at")
-    .single();
-  if (error || !po) return { error: "Couldn't create the PO." };
-  await supabase.from("requisition_lines").update({ po_id: po.id }).in("id", lines.map((l) => l.id));
-
-  let emailed = false;
-  let emailNote: string | null = null;
-  if (email) {
-    if (!emailConfigured()) {
-      emailNote = "Email isn't set up yet, so the PO was saved but not sent. Download the PDF and send it yourself.";
-    } else {
-      const { data: property } = await supabase.from("properties").select("name").eq("id", profile.property_id).single();
-      const pdf = await renderPoPdf(await poDataFor(supabase, po.id, property?.name ?? "Our property", vendor, profile.full_name ?? "Purchasing"));
-      const res = await sendEmail({
-        to: sendTo!,
-        replyTo: user.email ?? undefined,
-        subject: `Purchase order #${po.po_number} from ${property?.name ?? "us"}`,
-        html: emailLayout(`Purchase order #${po.po_number}`, `<p style="margin:0">Hi ${esc(vendor.name)}, please find our purchase order attached (${lines.length} item${lines.length === 1 ? "" : "s"}, estimated ${esc(fmt(total))}). Reply to this email to confirm pricing and delivery.</p>`),
-        attachments: [{ filename: `PO-${po.po_number}.pdf`, content: pdf }],
-      });
-      emailed = res.sent;
-      if (!res.sent) emailNote = `The PO was saved, but the email didn't go out (${res.reason}). Download the PDF and send it yourself.`;
-      else await supabase.from("purchase_orders").update({ emailed: true }).eq("id", po.id);
-    }
-  }
-
+  const res = await placePo(supabase, { vendor, lineIds: line_ids, prices, email, sendTo, replyTo: user.email ?? undefined, senderName: profile.full_name ?? "Purchasing", propertyId: profile.property_id });
   revalidatePath("/purchasing");
-  return { ok: true as const, poId: po.id, poNumber: po.po_number, emailed, emailNote, sentTo: sendTo };
+  return res;
+}
+
+/**
+ * Auto-send: when purchasing has it on, approved catalog items go straight out to the cheapest vendor we
+ * buy from (by email, with the PDF). Items with no catalog vendor or no vendor email wait for review.
+ */
+async function autoOrder(supabase: Supa, propertyId: string) {
+  const { data: prop } = await supabase.from("properties").select("auto_order_send").eq("id", propertyId).single();
+  if (!prop?.auto_order_send || !emailConfigured()) return;
+  const plan = await buildOrderPlan(supabase);
+  for (const g of plan.groups) {
+    if (!g.email) continue;
+    const prices = Object.fromEntries(g.lines.filter((l) => l.switched && l.price != null).map((l) => [l.id, l.price!]));
+    const res = await placePo(supabase, {
+      vendor: { id: g.vendor_id, name: g.vendor, email: g.email }, lineIds: g.lines.map((l) => l.id), prices,
+      email: true, sendTo: g.email, senderName: "Purchasing", propertyId, auto: true,
+    });
+    console.log("auto-order", g.vendor, g.lines.length, "lines", "ok" in res ? `PO #${res.poNumber} emailed=${res.emailed}` : res.error);
+  }
+}
+
+const planSchema = z.object({
+  groups: z.array(z.object({ vendor_id: z.string().uuid(), line_ids: z.array(z.string().uuid()).min(1).max(500), prices: z.record(z.string().uuid(), z.number().min(0).max(1_000_000)).optional() })).min(1).max(50),
+});
+
+/** "Send all" from the recommended orders: one PO per vendor, emailed where the vendor has an email. */
+export async function sendRecommended(input: z.infer<typeof planSchema>) {
+  const parsed = planSchema.safeParse(input);
+  if (!parsed.success) return { error: "Nothing to send." };
+  const { supabase, user, profile } = await requireUser();
+  if (!canPurchase(profile.role)) return { error: "Only purchasing can send orders." };
+  const results: { vendor: string; poNumber?: number; emailed?: boolean; note?: string }[] = [];
+  for (const g of parsed.data.groups) {
+    const { data: vendor } = await supabase.from("vendors").select("id, name, email").eq("id", g.vendor_id).single();
+    if (!vendor) continue;
+    const res = await placePo(supabase, { vendor, lineIds: g.line_ids, prices: g.prices, email: !!vendor.email, sendTo: vendor.email, replyTo: user.email ?? undefined, senderName: profile.full_name ?? "Purchasing", propertyId: profile.property_id });
+    results.push("ok" in res ? { vendor: vendor.name, poNumber: res.poNumber, emailed: res.emailed, note: res.emailNote ?? (vendor.email ? undefined : "no vendor email, PDF only") } : { vendor: vendor.name, note: res.error });
+  }
+  revalidatePath("/purchasing");
+  return { ok: true as const, results };
+}
+
+const autoApproveSchema = z.object({
+  on: z.boolean(),
+  hours: z.number().int().min(1).max(24 * 30).nullable(),
+  max: z.number().min(0).max(1_000_000).nullable(),
+  budget_guard: z.boolean(),
+  include_waiting: z.boolean(),
+});
+
+/** Manager's "approve automatically while I'm away" switch. Returns how many waiting requests it approved. */
+export async function setAutoApprove(input: z.infer<typeof autoApproveSchema>) {
+  const parsed = autoApproveSchema.safeParse(input);
+  if (!parsed.success) return { error: "Check the settings." };
+  const { supabase, profile } = await requireUser();
+  if (!canApprove(profile.role)) return { error: "Only managers can change this." };
+  const d = parsed.data;
+  const until = d.on && d.hours ? new Date(Date.now() + d.hours * 3600_000).toISOString() : null;
+  const { data: approved, error } = await supabase.rpc("set_auto_approve", { p_on: d.on, p_until: until, p_max: d.max, p_guard: d.budget_guard, p_include_waiting: d.on && d.include_waiting });
+  if (error) { console.error("set_auto_approve failed", error); return { error: "Couldn't save the setting." }; }
+  if (d.on && approved) after(() => autoOrder(supabase, profile.property_id));
+  revalidatePath("/", "layout");
+  return { ok: true as const, approved: Number(approved ?? 0) };
+}
+
+/** Purchasing's "send orders automatically" switch. */
+export async function setAutoOrder(send: boolean) {
+  const { supabase, profile } = await requireUser();
+  if (!canPurchase(profile.role)) return { error: "Only purchasing can change this." };
+  const { error } = await supabase.rpc("set_auto_order", { p_send: send });
+  if (error) { console.error("set_auto_order failed", error); return { error: "Couldn't save the setting." }; }
+  revalidatePath("/purchasing");
+  return { ok: true as const };
 }
 
 const deptSchema = z.object({

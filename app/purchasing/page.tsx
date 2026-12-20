@@ -7,11 +7,15 @@ import { emailConfigured } from "@/lib/email";
 import { queryKey, type SourcingResult } from "@/lib/sourcing";
 import { combine, loadOrderSheet, orderDaysLabel } from "./data";
 import { FindOptions } from "./find-options";
+import { RecommendedOrders } from "./recommended";
+import { buildOrderPlan } from "@/lib/order-plan";
 
 export default async function PurchasingPage() {
   const { supabase, profile } = await requireUser();
-  const [groups, { data: waiting }, { data: recentPos }] = await Promise.all([
+  const [groups, plan, { data: prop }, { data: waiting }, { data: recentPos }] = await Promise.all([
     loadOrderSheet(supabase),
+    buildOrderPlan(supabase),
+    supabase.from("properties").select("auto_order_send").maybeSingle(),
     supabase
       .from("requisitions")
       .select("id, created_at, departments(name), requisition_lines(qty, est_unit_price)")
@@ -46,6 +50,10 @@ export default async function PurchasingPage() {
           </div>
           {groups.length > 0 && <a className="btn" href="/purchasing/export"><DownloadIcon size={18} />Download sheet</a>}
         </div>
+
+        {(plan.groups.length > 0 || prop?.auto_order_send) && (
+          <RecommendedOrders groups={plan.groups} savings={plan.savings} needsSource={plan.needsSource.length} autoSend={!!prop?.auto_order_send} emailReady={emailReady} canSend={allowed} />
+        )}
 
         <div className="row wrap" style={{ alignItems: "flex-start", gap: 20 }}>
           <div className="stack" style={{ flex: "999 1 560px", minWidth: 0, gap: 16 }}>
