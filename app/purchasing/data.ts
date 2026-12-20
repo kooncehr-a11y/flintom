@@ -16,11 +16,12 @@ export type VendorGroup = { vendor_id: string | null; vendor: string; email: str
 
 /** Approved lines not yet on a PO, grouped by vendor, with matching items added together per department. */
 export async function loadOrderSheet(supabase: Supa): Promise<VendorGroup[]> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("requisition_lines")
     .select("id, description, qty, unit, est_unit_price, items(vendor_id, vendors(name, email)), requisitions!inner(status, source, departments(name), locations(name))")
     .eq("requisitions.status", "approved")
     .is("po_id", null);
+  if (error) console.error("purchasing: order sheet query failed", error);
 
   const groups = new Map<string, VendorGroup>();
   for (const row of data ?? []) {

@@ -10,10 +10,10 @@ export default async function ApprovalsPage() {
   monthStart.setHours(0, 0, 0, 0);
   const weekAgo = new Date(Date.now() - 7 * 24 * 3600 * 1000);
 
-  const [{ data: pending }, { data: departments }, { data: approvedThisMonth }, { data: recentLines }] = await Promise.all([
+  const [{ data: pending, error: pendingError }, { data: departments }, { data: approvedThisMonth }, { data: recentLines }] = await Promise.all([
     supabase
       .from("requisitions")
-      .select("id, created_at, note, source, department_id, departments(name), profiles:created_by(full_name), requisition_lines(id, item_id, description, qty, unit, est_unit_price)")
+      .select("id, created_at, note, source, department_id, created_by, departments(name), requisition_lines(id, item_id, description, qty, unit, est_unit_price)")
       .eq("status", "pending")
       .order("created_at"),
     supabase.from("departments").select("id, name, monthly_budget"),
@@ -30,6 +30,15 @@ export default async function ApprovalsPage() {
       .not("item_id", "is", null),
   ]);
 
+  if (pendingError) console.error("approvals: pending query failed", pendingError);
+
+  // Requester names come from profiles (requisitions.created_by points at auth.users).
+  const creatorIds = [...new Set((pending ?? []).map((r) => r.created_by).filter((x): x is string => !!x))];
+  const { data: creators } = creatorIds.length
+    ? await supabase.from("profiles").select("id, full_name").in("id", creatorIds)
+    : { data: [] as { id: string; full_name: string | null }[] };
+  const names = new Map((creators ?? []).map((c) => [c.id, c.full_name]));
+
   const spent = new Map<string, number>();
   for (const r of approvedThisMonth ?? []) {
     const sum = (r.requisition_lines ?? []).reduce((s, l) => s + Number(l.qty) * Number(l.est_unit_price ?? 0), 0);
@@ -41,14 +50,13 @@ export default async function ApprovalsPage() {
 
   const reqs: PendingReq[] = (pending ?? []).map((r) => {
     const dept = r.departments as unknown as { name: string } | null;
-    const who = r.profiles as unknown as { full_name: string | null } | null;
     return {
       id: r.id,
       created_at: r.created_at,
       note: r.note,
       source: r.source,
       department: dept?.name ?? "No department",
-      requester: who?.full_name ?? "Someone",
+      requester: (r.created_by && names.get(r.created_by)) || "Someone",
       budget: r.department_id ? budgets.get(r.department_id) ?? null : null,
       spent: r.department_id ? spent.get(r.department_id) ?? 0 : 0,
       lines: (r.requisition_lines ?? []).map((l) => ({
