@@ -12,7 +12,7 @@ type NavLink = { href: string; label: string; icon: React.ReactNode; badge?: num
  */
 export async function Nav({ current, name, role, pendingCount, actions }: { current: string; name: string; role: Role; pendingCount?: number; actions?: React.ReactNode }) {
   const supabase = await createClient();
-  const { data: property } = await supabase.from("properties").select("name, auto_approve_on, auto_approve_until").maybeSingle();
+  const { data: property } = await supabase.from("properties").select("name, auto_approve_on, auto_approve_until, auto_order_send, auto_purchase_paused_until").maybeSingle();
   const propertyName = property?.name ?? "Your property";
   const office = role !== "staff";
   const autoOn = !!property?.auto_approve_on && (!property.auto_approve_until || new Date(property.auto_approve_until) > new Date());
@@ -106,6 +106,11 @@ export async function Nav({ current, name, role, pendingCount, actions }: { curr
         {autoOn && (
           <Link href="/approvals" className="pill pill-accent" title="New requests within the limits are approved without a manager">
             Auto-approve on{autoUntil ? ` until ${autoUntil}` : ""}
+          </Link>
+        )}
+        {office && property?.auto_order_send && (
+          <Link href="/purchasing" className={`pill ${property.auto_purchase_paused_until && new Date(property.auto_purchase_paused_until) > new Date() ? "pill-warn" : "pill-good"}`}>
+            {property.auto_purchase_paused_until && new Date(property.auto_purchase_paused_until) > new Date() ? `Auto-purchasing paused until ${untilLabel(property.auto_purchase_paused_until)}` : "Auto-purchasing on"}
           </Link>
         )}
         {canApprove(role) && (pendingCount ?? 0) > 0 && (

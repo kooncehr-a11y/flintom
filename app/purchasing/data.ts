@@ -5,6 +5,7 @@ type Supa = Awaited<ReturnType<typeof createClient>>;
 export type SheetLine = {
   id: string;
   item_id: string | null;
+  approvedAt: string | null;
   description: string;
   qty: number;
   unit: string | null;
@@ -16,18 +17,21 @@ export type SheetLine = {
 export type VendorGroup = { vendor_id: string | null; vendor: string; email: string | null; orderDays: number[]; lines: SheetLine[]; total: number };
 
 /** Approved lines not yet on a PO, grouped by vendor, with matching items added together per department. */
-export async function loadOrderSheet(supabase: Supa): Promise<VendorGroup[]> {
-  const { data, error } = await supabase
+export async function loadOrderSheet(supabase: Supa, propertyId?: string): Promise<VendorGroup[]> {
+  let q = supabase
     .from("requisition_lines")
-    .select("id, item_id, description, qty, unit, est_unit_price, items(vendor_id, vendors(name, email, order_days)), requisitions!inner(status, source, departments(name), locations(name))")
+    .select("id, item_id, description, qty, unit, est_unit_price, items(vendor_id, vendors(name, email, order_days)), requisitions!inner(status, decided_at, source, departments(name), locations(name))")
     .eq("requisitions.status", "approved")
     .is("po_id", null);
+  // The scheduler reads with the service role (no row security), so scope to one property.
+  if (propertyId) q = q.eq("requisitions.property_id", propertyId);
+  const { data, error } = await q;
   if (error) console.error("purchasing: order sheet query failed", error);
 
   const groups = new Map<string, VendorGroup>();
   for (const row of data ?? []) {
     const item = row.items as unknown as { vendor_id: string | null; vendors: { name: string; email: string | null; order_days: number[] | null } | null } | null;
-    const req = row.requisitions as unknown as { source: string; departments: { name: string } | null; locations: { name: string } | null };
+    const req = row.requisitions as unknown as { decided_at: string | null; source: string; departments: { name: string } | null; locations: { name: string } | null };
     const key = item?.vendor_id ?? "none";
     if (!groups.has(key)) {
       groups.set(key, {
@@ -43,6 +47,7 @@ export async function loadOrderSheet(supabase: Supa): Promise<VendorGroup[]> {
     const line: SheetLine = {
       id: row.id,
       item_id: row.item_id ?? null,
+      approvedAt: req.decided_at,
       description: row.description,
       qty: Number(row.qty),
       unit: row.unit,

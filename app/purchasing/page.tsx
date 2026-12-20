@@ -1,21 +1,23 @@
 import { EmptyState, Nav } from "../nav";
 import { PoButton } from "./po-button";
 import { CartIcon, DownloadIcon } from "../icons";
-import { canPurchase, requireUser } from "@/lib/supabase/server";
+import { canApprove, canPurchase, requireUser } from "@/lib/supabase/server";
 import { money } from "@/lib/format";
 import { emailConfigured } from "@/lib/email";
 import { queryKey, type SourcingResult } from "@/lib/sourcing";
 import { combine, loadOrderSheet, orderDaysLabel } from "./data";
 import { FindOptions } from "./find-options";
 import { RecommendedOrders } from "./recommended";
-import { buildOrderPlan } from "@/lib/order-plan";
+import { AutoPurchasing } from "./auto-purchasing";
+import { autoPurchaseStatus, runAutoPurchasing } from "@/lib/auto-purchase";
+import { whenLabel } from "@/lib/auto-schedule";
+import { after } from "next/server";
 
 export default async function PurchasingPage() {
   const { supabase, profile } = await requireUser();
-  const [groups, plan, { data: prop }, { data: waiting }, { data: recentPos }] = await Promise.all([
+  const [groups, auto, { data: waiting }, { data: recentPos }] = await Promise.all([
     loadOrderSheet(supabase),
-    buildOrderPlan(supabase),
-    supabase.from("properties").select("auto_order_send").maybeSingle(),
+    autoPurchaseStatus(supabase, profile.property_id),
     supabase
       .from("requisitions")
       .select("id, created_at, departments(name), requisition_lines(qty, est_unit_price)")
@@ -36,6 +38,37 @@ export default async function PurchasingPage() {
 
   const grand = groups.reduce((s, g) => s + g.total, 0);
   const allowed = canPurchase(profile.role);
+  const buyer = allowed || canApprove(profile.role);
+  // Opening the page also sends anything that's due, so cutoffs are met even before the scheduler is set up.
+  if (auto.settings.on) after(() => runAutoPurchasing(supabase, profile.property_id).catch((e) => console.error("auto-purchase on page load failed", e)));
+  const now = new Date();
+  const tz = auto.settings.tz;
+  const planView = auto.groups.map((g) => ({
+    vendor_id: g.vendor_id,
+    vendor: g.vendor,
+    email: g.auto.email,
+    total: g.total,
+    lines: g.lines,
+    sendLabel: g.schedule.sendAt ? whenLabel(g.schedule.sendAt, now, tz) : null,
+    blocked: g.schedule.blocked,
+    hold: g.auto.hold,
+    skipped: !!g.auto.skipUntil,
+    skipUntil: g.schedule.sendAt ? new Date(Math.max(g.schedule.sendAt.getTime(), now.getTime()) + 60_000).toISOString() : null,
+  }));
+  const nextSend = auto.settings.on
+    ? auto.groups.filter((g) => !g.schedule.blocked && !g.auto.hold && g.schedule.sendAt).sort((a, b) => +a.schedule.sendAt! - +b.schedule.sendAt!)[0]
+    : undefined;
+  const cardState = {
+    on: auto.settings.on,
+    timing: auto.settings.timing,
+    poCap: auto.settings.poCap,
+    dailyCap: auto.settings.dailyCap,
+    pausedLabel: auto.settings.pausedUntil ? whenLabel(auto.settings.pausedUntil, now, tz) : null,
+    byName: auto.settings.byName,
+    spentToday: auto.spentToday,
+    emailReady,
+    nextLabel: nextSend ? `${nextSend.vendor} ${whenLabel(nextSend.schedule.sendAt!, now, tz)}` : null,
+  };
 
   return (
     <>
@@ -51,8 +84,9 @@ export default async function PurchasingPage() {
           {groups.length > 0 && <a className="btn" href="/purchasing/export"><DownloadIcon size={18} />Download sheet</a>}
         </div>
 
-        {(plan.groups.length > 0 || prop?.auto_order_send) && (
-          <RecommendedOrders groups={plan.groups} savings={plan.savings} needsSource={plan.needsSource.length} autoSend={!!prop?.auto_order_send} emailReady={emailReady} canSend={allowed} />
+        {buyer && <AutoPurchasing state={cardState} />}
+        {planView.length > 0 && (
+          <RecommendedOrders groups={planView} savings={auto.savings} needsSource={auto.needsSource} autoOn={auto.settings.on} paused={!!auto.settings.pausedUntil} canSend={buyer} />
         )}
 
         <div className="row wrap" style={{ alignItems: "flex-start", gap: 20 }}>

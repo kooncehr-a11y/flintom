@@ -17,12 +17,12 @@ const RECENT_DAYS = 90;
  * charged at least 5% less for the same item in the last 90 days (from invoices, orders or price checks).
  * Lines with no catalog item can't be placed automatically and are returned for review.
  */
-export async function buildOrderPlan(supabase: Supa): Promise<OrderPlan> {
-  const sheet = await loadOrderSheet(supabase);
+export async function buildOrderPlan(supabase: Supa, propertyId?: string): Promise<OrderPlan> {
+  const sheet = await loadOrderSheet(supabase, propertyId);
   const itemIds = [...new Set(sheet.flatMap((g) => g.lines.map((l) => l.item_id).filter((x): x is string => !!x)))];
   const since = new Date(Date.now() - RECENT_DAYS * 86400_000).toISOString();
   const [{ data: vendors }, { data: prices }] = await Promise.all([
-    supabase.from("vendors").select("id, name, email"),
+    propertyId ? supabase.from("vendors").select("id, name, email").eq("property_id", propertyId) : supabase.from("vendors").select("id, name, email"),
     itemIds.length
       ? supabase.from("item_prices").select("item_id, price, seller, observed_at").in("item_id", itemIds).gte("observed_at", since).order("observed_at", { ascending: false })
       : Promise.resolve({ data: [] as { item_id: string; price: number; seller: string | null; observed_at: string }[] }),

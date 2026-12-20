@@ -42,12 +42,13 @@ export function DepartmentRow({ dept, canEdit }: { dept: { id: string; name: str
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function VendorRow({ vendor, canEdit }: { vendor: { id: string; name: string; email: string | null; order_days: number[] }; canEdit: boolean }) {
+export function VendorRow({ vendor, canEdit }: { vendor: { id: string; name: string; email: string | null; order_days: number[]; order_cutoff: string }; canEdit: boolean }) {
   const [email, setEmail] = useState(vendor.email ?? "");
   const [days, setDays] = useState<number[]>(vendor.order_days);
+  const [cutoff, setCutoff] = useState(vendor.order_cutoff);
   const [pending, start] = useTransition();
   const toast = useToast();
-  const dirty = email !== (vendor.email ?? "") || days.join() !== [...vendor.order_days].sort().join();
+  const dirty = email !== (vendor.email ?? "") || days.join() !== [...vendor.order_days].sort().join() || cutoff !== vendor.order_cutoff;
   return (
     <li style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
       <strong>{vendor.name}</strong>
@@ -71,13 +72,17 @@ export function VendorRow({ vendor, canEdit }: { vendor: { id: string; name: str
             );
           })}
         </div>
+        <label className="row small muted" style={{ gap: 6 }}>
+          Order by
+          <input type="time" value={cutoff} onChange={(e) => setCutoff(e.target.value)} disabled={!canEdit} aria-label={`${vendor.name} order cutoff time`} style={{ width: 120 }} />
+        </label>
         {canEdit && (
           <button
             className="btn"
             disabled={!dirty || pending}
             onClick={() =>
               start(async () => {
-                const res = await updateVendor({ id: vendor.id, email, order_days: days });
+                const res = await updateVendor({ id: vendor.id, email, order_days: days, order_cutoff: cutoff });
                 toast("error" in res && res.error ? res.error : `${vendor.name} saved`, { kind: "error" in res && res.error ? "error" : "ok" });
               })
             }

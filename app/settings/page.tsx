@@ -10,7 +10,7 @@ export default async function SettingsPage() {
   if (profile.role === "staff") redirect("/new");
   const [{ data: departments }, { data: vendors }, { count }] = await Promise.all([
     supabase.from("departments").select("id, name, monthly_budget, auto_approve_limit").order("name"),
-    supabase.from("vendors").select("id, name, email, order_days").order("name"),
+    supabase.from("vendors").select("id, name, email, order_days, order_cutoff").order("name"),
     supabase.from("requisitions").select("id", { count: "exact", head: true }).eq("status", "pending"),
   ]);
   const email = emailConfigured();
@@ -51,7 +51,7 @@ export default async function SettingsPage() {
             </div>
           </div>
           <ul className="lines">
-            {(vendors ?? []).map((v) => <VendorRow key={v.id} vendor={{ ...v, order_days: v.order_days ?? [] }} canEdit={canPurchase(profile.role)} />)}
+            {(vendors ?? []).map((v) => <VendorRow key={v.id} vendor={{ ...v, order_days: v.order_days ?? [], order_cutoff: (v.order_cutoff ?? "10:00").slice(0, 5) }} canEdit={canPurchase(profile.role)} />)}
           </ul>
           {canPurchase(profile.role) && <NewVendor />}
         </section>

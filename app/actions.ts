@@ -7,7 +7,8 @@ import { emailConfigured, emailLayout, esc, sendEmail, siteUrl } from "@/lib/ema
 import { renderPoPdf } from "@/lib/po-pdf";
 import { poDataFor } from "@/lib/po-data";
 import { sourceItem } from "@/lib/sourcing";
-import { buildOrderPlan } from "@/lib/order-plan";
+import { placePo, type Supa } from "@/lib/place-po";
+import { runAutoPurchasing } from "@/lib/auto-purchase";
 import { z } from "zod";
 import { canApprove, canPurchase, createClient, requireUser } from "@/lib/supabase/server";
 
@@ -212,42 +213,6 @@ const poSchema = z.object({
   prices: z.record(z.string().uuid(), z.number().min(0).max(1_000_000)).optional(),
 });
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Supa = any;
-
-/** Make a PO for these approved lines (at the given prices) and email it as a PDF when email is set up. */
-async function placePo(supabase: Supa, opts: { vendor: { id: string; name: string; email: string | null }; lineIds: string[]; prices?: Record<string, number>; email: boolean; sendTo: string | null; replyTo?: string; senderName: string; propertyId: string; auto?: boolean }) {
-  const { data: rows, error } = await supabase.rpc("create_po_auto", {
-    p_vendor_id: opts.vendor.id, p_line_ids: opts.lineIds, p_sent_to: opts.email ? opts.sendTo : null, p_prices: opts.prices ?? {},
-  });
-  const po = (rows ?? [])[0] as { id: string; po_number: number } | undefined;
-  if (error) console.error("create_po_auto failed", error);
-  if (!po) return { error: error ? "Couldn't create the PO." : "Those items were already ordered." };
-
-  let emailed = false;
-  let emailNote: string | null = null;
-  if (opts.email) {
-    if (!emailConfigured()) {
-      emailNote = "Email isn't set up yet, so the PO was saved but not sent. Download the PDF and send it yourself.";
-    } else {
-      const { data: property } = await supabase.from("properties").select("name").eq("id", opts.propertyId).single();
-      const { data: totalRow } = await supabase.from("purchase_orders").select("total").eq("id", po.id).single();
-      const pdf = await renderPoPdf(await poDataFor(supabase, po.id, property?.name ?? "Our property", opts.vendor, opts.senderName));
-      const res = await sendEmail({
-        to: opts.sendTo!,
-        replyTo: opts.replyTo,
-        subject: `Purchase order #${po.po_number} from ${property?.name ?? "us"}`,
-        html: emailLayout(`Purchase order #${po.po_number}`, `<p style="margin:0">Hi ${esc(opts.vendor.name)}, please find our purchase order attached (${opts.lineIds.length} item${opts.lineIds.length === 1 ? "" : "s"}, estimated ${esc(fmt(Number(totalRow?.total ?? 0)))}). Reply to this email to confirm pricing and delivery.</p>`),
-        attachments: [{ filename: `PO-${po.po_number}.pdf`, content: pdf }],
-      });
-      emailed = res.sent;
-      if (!res.sent) emailNote = `The PO was saved, but the email didn't go out (${res.reason}). Download the PDF and send it yourself.`;
-      else await supabase.rpc("mark_po_emailed", { p_po_id: po.id });
-    }
-  }
-  return { ok: true as const, poId: po.id, poNumber: po.po_number, emailed, emailNote, sentTo: opts.sendTo };
-}
-
 /** Create a PO for a vendor's approved lines, and email it as a PDF when email is set up. */
 export async function sendPo(input: z.infer<typeof poSchema>) {
   const parsed = poSchema.safeParse(input);
@@ -268,22 +233,12 @@ export async function sendPo(input: z.infer<typeof poSchema>) {
   return res;
 }
 
-/**
- * Auto-send: when purchasing has it on, approved catalog items go straight out to the cheapest vendor we
- * buy from (by email, with the PDF). Items with no catalog vendor or no vendor email wait for review.
- */
+/** Send whatever auto-purchasing has due now. Called after approvals; the scheduler covers order-day cutoffs. */
 async function autoOrder(supabase: Supa, propertyId: string) {
-  const { data: prop } = await supabase.from("properties").select("auto_order_send").eq("id", propertyId).single();
-  if (!prop?.auto_order_send || !emailConfigured()) return;
-  const plan = await buildOrderPlan(supabase);
-  for (const g of plan.groups) {
-    if (!g.email) continue;
-    const prices = Object.fromEntries(g.lines.filter((l) => l.switched && l.price != null).map((l) => [l.id, l.price!]));
-    const res = await placePo(supabase, {
-      vendor: { id: g.vendor_id, name: g.vendor, email: g.email }, lineIds: g.lines.map((l) => l.id), prices,
-      email: true, sendTo: g.email, senderName: "Purchasing", propertyId, auto: true,
-    });
-    console.log("auto-order", g.vendor, g.lines.length, "lines", "ok" in res ? `PO #${res.poNumber} emailed=${res.emailed}` : res.error);
+  try {
+    await runAutoPurchasing(supabase, propertyId);
+  } catch (e) {
+    console.error("auto-purchase run failed", e);
   }
 }
 
@@ -296,7 +251,7 @@ export async function sendRecommended(input: z.infer<typeof planSchema>) {
   const parsed = planSchema.safeParse(input);
   if (!parsed.success) return { error: "Nothing to send." };
   const { supabase, user, profile } = await requireUser();
-  if (!canPurchase(profile.role)) return { error: "Only purchasing can send orders." };
+  if (!canPurchase(profile.role) && !canApprove(profile.role)) return { error: "Only purchasing or a manager can send orders." };
   const results: { vendor: string; poNumber?: number; emailed?: boolean; note?: string }[] = [];
   for (const g of parsed.data.groups) {
     const { data: vendor } = await supabase.from("vendors").select("id, name, email").eq("id", g.vendor_id).single();
@@ -331,15 +286,60 @@ export async function setAutoApprove(input: z.infer<typeof autoApproveSchema>) {
   return { ok: true as const, approved: Number(approved ?? 0) };
 }
 
-/** Purchasing's "send orders automatically" switch. */
-export async function setAutoOrder(send: boolean) {
+const autoPurchaseSchema = z.object({
+  on: z.boolean(),
+  timing: z.enum(["on_approval", "order_day"]),
+  po_cap: z.number().min(0).max(1_000_000).nullable(),
+  daily_cap: z.number().min(0).max(10_000_000).nullable(),
+});
+
+/** Auto-purchasing switch and its limits. Managers and purchasing both can change it. */
+export async function setAutoPurchasing(input: z.infer<typeof autoPurchaseSchema>) {
+  const parsed = autoPurchaseSchema.safeParse(input);
+  if (!parsed.success) return { error: "Check the limits." };
   const { supabase, profile } = await requireUser();
-  if (!canPurchase(profile.role)) return { error: "Only purchasing can change this." };
-  const { error } = await supabase.rpc("set_auto_order", { p_send: send });
-  if (error) { console.error("set_auto_order failed", error); return { error: "Couldn't save the setting." }; }
+  if (!canPurchase(profile.role) && !canApprove(profile.role)) return { error: "Only managers and purchasing can change this." };
+  const d = parsed.data;
+  const { error } = await supabase.rpc("set_auto_purchasing", { p_on: d.on, p_timing: d.timing, p_po_cap: d.po_cap, p_daily_cap: d.daily_cap });
+  if (error) { console.error("set_auto_purchasing failed", error); return { error: "Couldn't save the setting." }; }
+  if (d.on) after(() => autoOrder(supabase, profile.property_id));
+  revalidatePath("/", "layout");
+  return { ok: true as const };
+}
+
+/** Pause everything for a while (hours), or resume (null). */
+export async function pauseAutoPurchasing(hours: number | null) {
+  const { supabase, profile } = await requireUser();
+  if (!canPurchase(profile.role) && !canApprove(profile.role)) return { error: "Only managers and purchasing can change this." };
+  if (hours != null && !(hours > 0 && hours <= 24 * 60)) return { error: "Pick how long to pause." };
+  const until = hours == null ? null : new Date(Date.now() + hours * 3600_000).toISOString();
+  const { error } = await supabase.rpc("pause_auto_purchasing", { p_until: until });
+  if (error) { console.error("pause_auto_purchasing failed", error); return { error: "Couldn't save." }; }
+  if (hours == null) after(() => autoOrder(supabase, profile.property_id));
+  revalidatePath("/", "layout");
+  return { ok: true as const };
+}
+
+const vendorAutoSchema = z.object({ vendor_id: z.string().uuid(), action: z.enum(["hold", "release", "skip", "unskip"]), skip_until: z.string().datetime().optional() });
+
+/** Per-vendor overrides: hold until released, or skip the next send. */
+export async function setVendorAuto(input: z.infer<typeof vendorAutoSchema>) {
+  const parsed = vendorAutoSchema.safeParse(input);
+  if (!parsed.success) return { error: "Invalid change." };
+  const { supabase, profile } = await requireUser();
+  if (!canPurchase(profile.role) && !canApprove(profile.role)) return { error: "Only managers and purchasing can change this." };
+  const { vendor_id, action, skip_until } = parsed.data;
+  const { data: v } = await supabase.from("vendors").select("auto_hold, auto_skip_until").eq("id", vendor_id).single();
+  if (!v) return { error: "Vendor not found." };
+  const hold = action === "hold" ? true : action === "release" ? false : v.auto_hold;
+  const skip = action === "skip" ? skip_until ?? null : action === "unskip" ? null : v.auto_skip_until;
+  const { error } = await supabase.rpc("set_vendor_auto", { p_vendor_id: vendor_id, p_hold: hold, p_skip_until: skip });
+  if (error) { console.error("set_vendor_auto failed", error); return { error: "Couldn't save." }; }
+  if (action === "release" || action === "unskip") after(() => autoOrder(supabase, profile.property_id));
   revalidatePath("/purchasing");
   return { ok: true as const };
 }
+
 
 const deptSchema = z.object({
   id: z.string().uuid(),
@@ -364,6 +364,7 @@ const vendorSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   email: z.string().trim().email().max(200).or(z.literal("")),
   order_days: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  order_cutoff: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
 });
 
 /** Create a vendor (no id) or update its email / order days. */
@@ -373,7 +374,7 @@ export async function updateVendor(input: z.infer<typeof vendorSchema>) {
   const { supabase, profile } = await requireUser();
   if (!canPurchase(profile.role)) return { error: "Only purchasing can change vendors." };
   const d = parsed.data;
-  const fields = { email: d.email || null, ...(d.order_days ? { order_days: [...new Set(d.order_days)].sort() } : {}), ...(d.name ? { name: d.name } : {}) };
+  const fields = { email: d.email || null, ...(d.order_cutoff ? { order_cutoff: d.order_cutoff } : {}), ...(d.order_days ? { order_days: [...new Set(d.order_days)].sort() } : {}), ...(d.name ? { name: d.name } : {}) };
   const { error } = d.id
     ? await supabase.from("vendors").update(fields).eq("id", d.id)
     : await supabase.from("vendors").insert({ property_id: profile.property_id, name: d.name ?? "New vendor", ...fields });
