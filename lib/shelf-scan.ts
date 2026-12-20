@@ -213,6 +213,7 @@ export async function scanShelf(
   strips: string[],
   known: Known[],
   knownAreTheList = false,
+  angled?: { image: string; strips: string[] },
 ): Promise<{ photo_kind: "shelf" | "sheet"; layout: string; lines: ScanLine[] }> {
   const content: Anthropic.ContentBlockParam[] = [
     { type: "text", text: "Whole photo:" },
@@ -221,6 +222,18 @@ export async function scanShelf(
       ? [
           { type: "text" as const, text: "Close-ups of the same photo, top to bottom, overlapping slightly:" },
           ...strips.map((data) => ({ type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data } })),
+        ]
+      : []),
+    ...(angled
+      ? [
+          {
+            type: "text" as const,
+            text:
+              "Second view of the SAME area, taken from above and tilted down, so you can see depth: the shelf floor, how far back each column goes, " +
+              "and what's behind the front row. Use it to judge units now and how deep each spot holds; don't count a unit twice because it appears in both views.",
+          },
+          { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: angled.image } },
+          ...angled.strips.map((data) => ({ type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data } })),
         ]
       : []),
   ];

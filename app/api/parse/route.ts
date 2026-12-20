@@ -17,6 +17,8 @@ const bodySchema = z.object({
   media_type: z.enum(["image/jpeg", "image/png", "image/webp"]).default("image/jpeg"),
   location_id: z.string().uuid().optional(),
   strips: z.array(z.string().min(100)).max(4).optional(),
+  angle: z.string().min(100).optional(),
+  angle_strips: z.array(z.string().min(100)).max(3).optional(),
 });
 
 export async function POST(req: Request) {
@@ -35,16 +37,17 @@ export async function POST(req: Request) {
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Bad request." }, { status: 400 });
-  const { mode, image, media_type, location_id, strips = [] } = parsed.data;
+  const { mode, image, media_type, location_id, strips = [], angle, angle_strips = [] } = parsed.data;
+  const angled = angle ? { image: angle, strips: angle_strips } : undefined;
   if (image.length * 0.75 > MAX_IMAGE_BYTES) return NextResponse.json({ error: "Photo is too large." }, { status: 413 });
 
   const anthropic = new Anthropic();
   try {
     if (mode === "rec_sheet") return NextResponse.json(await readRecSheet(supabase, anthropic, image, media_type));
-    if (!location_id) return NextResponse.json(await readOpenShelf(supabase, anthropic, image, media_type, strips));
+    if (!location_id) return NextResponse.json(await readOpenShelf(supabase, anthropic, image, media_type, strips, angled));
     const { data: loc } = await supabase.from("locations").select("full_photo").eq("id", location_id).maybeSingle();
     if (loc?.full_photo) return NextResponse.json(await compareToFull(supabase, anthropic, loc.full_photo, image, media_type, strips));
-    return NextResponse.json(await countShelf(supabase, anthropic, image, media_type, location_id, strips));
+    return NextResponse.json(await countShelf(supabase, anthropic, image, media_type, location_id, strips, angled));
   } catch (e) {
     console.error("parse failed", e);
     return NextResponse.json({ error: "Couldn't read that photo. Try again in better light, or type it in." }, { status: 502 });
@@ -287,10 +290,10 @@ function closeups(strips: string[], label = "Close-ups of the same photo") {
 }
 
 /** No setup: map every shelf, credit each gap to the product whose spot it is, add it up in code. */
-async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string, media_type: Media, strips: string[] = []) {
+async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string, media_type: Media, strips: string[] = [], angled?: { image: string; strips: string[] }) {
   const { data: catalog } = await supabase.from("items").select("id, name, unit").order("name").limit(400);
   const list = (catalog ?? []).map((c, n) => ({ n, ...c }));
-  const r = await scanShelf(anthropic, image, media_type, strips, list.map((l) => ({ n: l.n, name: l.name, unit: l.unit })));
+  const r = await scanShelf(anthropic, image, media_type, strips, list.map((l) => ({ n: l.n, name: l.name, unit: l.unit })), false, angled);
   if (r.photo_kind === "sheet") return { photo_kind: "sheet" as const };
   return {
     open: true as const,
@@ -312,18 +315,18 @@ async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string
 }
 
 /** Saved shelf: its full amounts are known, so only today's count comes from the photo. */
-async function countShelf(supabase: Supa, anthropic: Anthropic, image: string, media_type: Media, locationId: string, strips: string[] = []) {
+async function countShelf(supabase: Supa, anthropic: Anthropic, image: string, media_type: Media, locationId: string, strips: string[] = [], angled?: { image: string; strips: string[] }) {
   const { data: pars } = await supabase
     .from("par_levels")
     .select("par, position, items(id, name, unit)")
     .eq("location_id", locationId)
     .order("position");
-  if (!pars?.length) return readOpenShelf(supabase, anthropic, image, media_type, strips);
+  if (!pars?.length) return readOpenShelf(supabase, anthropic, image, media_type, strips, angled);
   const list = pars.map((p, n) => {
     const item = p.items as unknown as { id: string; name: string; unit: string };
     return { n, id: item.id, name: item.name, unit: item.unit, par: p.par };
   });
-  const r = await scanShelf(anthropic, image, media_type, strips, list.map((l) => ({ n: l.n, name: l.name, unit: l.unit })), true);
+  const r = await scanShelf(anthropic, image, media_type, strips, list.map((l) => ({ n: l.n, name: l.name, unit: l.unit })), true, angled);
   if (r.photo_kind === "sheet") return { photo_kind: "sheet" as const, counts: [] };
   return {
     unlisted: r.lines.filter((l) => l.index == null || !list.some((x) => x.n === l.index)).map((l) => l.label),

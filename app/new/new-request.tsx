@@ -337,6 +337,7 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
   const [savingFull, setSavingFull] = useState(false);
+  const [frontFile, setFrontFile] = useState<File | null>(null);
   const elapsed = useElapsed(reading);
 
   async function onFullPhoto(file: File | undefined) {
@@ -373,8 +374,21 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
     setError(null);
   }
 
-  async function onPhoto(file: File | undefined) {
+  /** Step 1: the front photo. Then ask for an angled one that shows depth (skippable). */
+  async function onFront(file: File | undefined) {
     if (!file) return;
+    setError(null);
+    setSaveOffer(null);
+    setOpen(null);
+    setCounts(null);
+    const { url } = await shrinkPhoto(file, 900);
+    setPreview(url);
+    setFrontFile(file);
+  }
+
+  async function onPhoto(file: File | undefined, angle?: File) {
+    if (!file) return;
+    setFrontFile(null);
     setError(null);
     setSaveOffer(null);
     setReading(true);
@@ -384,7 +398,14 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
       const res = await fetch("/api/parse", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "restock", image: base64, strips: await photoStrips(file), media_type: "image/jpeg", ...(locationId ? { location_id: locationId } : {}) }),
+        body: JSON.stringify({
+          mode: "restock",
+          image: base64,
+          strips: await photoStrips(file),
+          media_type: "image/jpeg",
+          ...(angle ? { angle: (await shrinkPhoto(angle, 1400)).base64, angle_strips: await photoStrips(angle, 2) } : {}),
+          ...(locationId ? { location_id: locationId } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Couldn't read that photo.");
@@ -552,24 +573,38 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
           <>
             <span className="capture-icon"><ShelfIcon size={26} /></span>
             <div className="stack" style={{ gap: 2 }}>
-              <strong>Snap the whole shelf</strong>
-              <span className="small muted" style={{ fontSize: 11 }}>Reader v6</span>
+              <strong>Snap the whole shelf, front on</strong>
+              <span className="small muted" style={{ fontSize: 11 }}>Reader v7</span>
               <span className="small muted">
-                {location ? "Front on, everything in frame. Claude counts it against full stock." : "Stand back and shoot a little from above, so the shelf floor in front of each item shows. Claude sees what's missing."}
+                {location ? "Front on, everything in frame. Claude counts it against full stock." : "Step back and shoot it straight on, everything in frame. Next it asks for one from above to see depth."}
               </span>
             </div>
           </>
         )}
         {reading ? (
           <p className="small" role="status"><strong>{location ? "Counting…" : "Looking for gaps…"}</strong> <span className="muted">{elapsed}s</span></p>
+        ) : frontFile ? (
+          <div className="stack" style={{ gap: 8, alignItems: "center", textAlign: "center" }}>
+            <strong>Now one from above</strong>
+            <span className="small muted" style={{ maxWidth: 340 }}>
+              Hold the phone above the front edge and tilt it down about 45°, so the shelf floor behind the front row shows. This is how it sees depth.
+            </span>
+            <input type="file" accept="image/*" capture="environment" className="sr-only" id="angle-photo" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onPhoto(frontFile, f); }} />
+            <label htmlFor="angle-photo" className="btn btn-primary"><CameraIcon size={18} /> Take angled photo</label>
+            <input type="file" accept="image/*" className="sr-only" id="angle-photo-pick" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onPhoto(frontFile, f); }} />
+            <div className="row" style={{ gap: 6 }}>
+              <label htmlFor="angle-photo-pick" className="btn btn-ghost btn-sm">Choose photo</label>
+              <button className="btn btn-ghost btn-sm" onClick={() => onPhoto(frontFile)}>Skip, read it now</button>
+            </div>
+          </div>
         ) : (
           <>
-            <input type="file" accept="image/*" capture="environment" className="sr-only" id="shelf-photo" onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+            <input type="file" accept="image/*" capture="environment" className="sr-only" id="shelf-photo" onChange={(e) => { onFront(e.target.files?.[0]); e.target.value = ""; }} />
             <label htmlFor="shelf-photo" className={`btn ${preview ? "" : "btn-primary"}`}>
               <CameraIcon size={18} />
               {preview ? "Retake" : "Take photo"}
             </label>
-            <input type="file" accept="image/*" className="sr-only" id="shelf-photo-pick" onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+            <input type="file" accept="image/*" className="sr-only" id="shelf-photo-pick" onChange={(e) => { onFront(e.target.files?.[0]); e.target.value = ""; }} />
             <label htmlFor="shelf-photo-pick" className="btn btn-ghost btn-sm">Choose photo</label>
           </>
         )}
