@@ -53,3 +53,9 @@ export const GearIcon = ({ size }: P) => (
 export const ChartIcon = ({ size }: P) => (
   <svg {...base(size)}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
 );
+export const HomeIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M3 11 12 4l9 7M5 10v10h5v-6h4v6h5V10" /></svg>
+);
+export const ListIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg>
+);

@@ -73,9 +73,35 @@ strong { font-weight: 700; }
 .who-role { font-size: 12px; color: #b9c0d3; text-transform: capitalize; }
 .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 2px; background: #f7e9a6; color: var(--ink); font-size: 12px; font-weight: 800; display: inline-grid; place-items: center; }
 
-/* Bottom tab bar (phones) */
+/* Computer: sidebar dashboard */
+.sidebar { display: none; }
+@media (min-width: 1024px) {
+  .topbar, .tabbar { display: none !important; }
+  .sidebar {
+    display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; width: 232px; z-index: 20;
+    background: var(--ink); color: #fff; padding: 18px 12px 14px;
+  }
+  body:has(.sidebar) .shell { margin-left: 232px; max-width: 1240px; padding: 32px 40px 64px; }
+}
+.sidebar-brand { padding: 4px 8px 18px; border-bottom: 1px solid rgba(255,255,255,.1); margin-bottom: 12px; }
+.side-nav { display: flex; flex-direction: column; gap: 2px; }
+.side-nav a, .side-link {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 2px;
+  color: #b9c0d3; text-decoration: none; font-weight: 600; font-size: 14px; border-left: 3px solid transparent;
+}
+.side-nav a:hover, .side-link:hover { background: rgba(255,255,255,.06); color: #fff; }
+.side-nav a[aria-current="page"], .side-link[aria-current="page"] { background: rgba(142,162,255,.14); color: #fff; border-left-color: #8ea2ff; }
+.side-icon { display: inline-flex; width: 20px; justify-content: center; }
+.side-label { flex: 1; }
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 12px; }
+.side-who { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+.side-who .who-text { flex: 1; min-width: 0; }
+.side-out { color: #b9c0d3; padding: 0 8px; }
+.side-out:hover { background: rgba(255,255,255,.08); color: #fff; }
+
+/* Phone: bottom tab bar */
 .tabbar { display: none; }
-@media (max-width: 720px) {
+@media (max-width: 1023px) {
   .nav-top, .who-text { display: none; }
   .shell { padding-bottom: calc(var(--tabbar-h) + 36px + env(safe-area-inset-bottom)); }
   .tabbar {
@@ -194,7 +220,7 @@ table.t .num { text-align: right; white-space: nowrap; }
 
 /* Toasts */
 .toasts { position: fixed; z-index: 50; left: 50%; transform: translateX(-50%); bottom: 24px; display: flex; flex-direction: column; gap: 8px; width: min(92vw, 440px); pointer-events: none; }
-@media (max-width: 720px) { .toasts { bottom: calc(var(--tabbar-h) + 14px + env(safe-area-inset-bottom)); } }
+@media (max-width: 1023px) { .toasts { bottom: calc(var(--tabbar-h) + 14px + env(safe-area-inset-bottom)); } }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; background: var(--ink); color: #fff; padding: 13px 14px; border-radius: 2px; border-left: 4px solid #8ea2ff; box-shadow: var(--shadow-lg); font-size: 14px; font-weight: 500; animation: toast-in .18s ease-out; }
 .toast svg { color: #8ea2ff; flex: none; }
 .toast-error { border-left-color: #f0857e; }
@@ -217,3 +243,14 @@ table.t .num { text-align: right; white-space: nowrap; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
   .scan::after { display: none; }
 }
+
+/* Overview */
+.queue-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.queue { display: flex; flex-direction: column; gap: 2px; padding: 16px 18px; background: var(--card); border: 1px solid var(--line); border-top: 2px solid var(--line); color: var(--ink); text-decoration: none; }
+.queue:hover { border-color: var(--ink-2); }
+.queue-on { border-top-color: var(--accent); }
+.queue-count { font-size: 40px; font-weight: 800; font-stretch: 72%; line-height: 1; }
+.queue-on .queue-count { color: var(--accent); }
+.queue-label { font-weight: 700; }
+.split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .split { grid-template-columns: 1fr; } }

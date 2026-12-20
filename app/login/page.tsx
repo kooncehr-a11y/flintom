@@ -31,7 +31,7 @@ export default function LoginPage() {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       setBusy(false);
       if (error) return setMsg({ kind: "error", text: "Email or password didn't match." });
-      router.replace("/new");
+      router.replace("/");
       router.refresh();
     } else {
       const { data, error } = await supabase.auth.signUp({
@@ -42,7 +42,7 @@ export default function LoginPage() {
       setBusy(false);
       if (error) return setMsg({ kind: "error", text: error.message });
       if (data.session) {
-        router.replace("/new");
+        router.replace("/");
         router.refresh();
       } else {
         setMsg({ kind: "info", text: "Check your email for a link to finish signing up." });
