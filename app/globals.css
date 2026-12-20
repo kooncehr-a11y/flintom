@@ -60,6 +60,10 @@ strong { font-weight: 700; }
 .nav a { display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; color: #b9c0d3; text-decoration: none; font-weight: 600; border-bottom: 3px solid transparent; border-top: 3px solid transparent; }
 .nav a:hover { color: #fff; }
 .nav a[aria-current="page"] { color: #fff; border-bottom-color: #8ea2ff; }
+.subnav { gap: 4px; border-bottom: 1px solid var(--line); }
+.subnav a { color: var(--muted); padding: 10px 12px; border-top: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.subnav a:hover { color: var(--ink); }
+.subnav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
 .who { display: flex; gap: 10px; align-items: center; }
 .who .btn-ghost { color: #b9c0d3; }
 .who .btn-ghost:hover { background: rgba(255,255,255,.08); color: #fff; }

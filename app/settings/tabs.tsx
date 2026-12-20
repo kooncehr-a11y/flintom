@@ -6,10 +6,11 @@ export function SettingsTabs({ current, role }: { current: string; role: Role })
     { href: "/settings", label: "Rules & vendors" },
     { href: "/settings/catalog", label: "Catalog" },
     { href: "/settings/locations", label: "Restock spots" },
+    { href: "/settings/tests", label: "Photo tests" },
     ...(role === "admin" ? [{ href: "/settings/team", label: "Team" }] : []),
   ];
   return (
-    <nav className="nav" aria-label="Settings sections" style={{ flexWrap: "wrap", marginBottom: 4 }}>
+    <nav className="nav subnav" aria-label="Settings sections" style={{ flexWrap: "wrap", marginBottom: 4 }}>
       {tabs.map((t) => (
         <Link key={t.href} href={t.href} aria-current={current === t.href ? "page" : undefined}>{t.label}</Link>
       ))}

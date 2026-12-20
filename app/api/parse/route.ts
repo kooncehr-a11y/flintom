@@ -304,7 +304,7 @@ async function readOpenShelf(supabase: Supa, anthropic: Anthropic, image: string
         present: l.present,
         missing: l.missing,
         confident: l.confident,
-        why: `shelf ${l.shelves.join(", ") || "?"} · ${l.present} there, ${l.missing ? `room for ${l.missing}` : "full"}${l.confident ? "" : " · two scans disagreed, check"}`,
+        why: `${l.present} there, ${l.missing ? `${l.missing} missing${l.evidence ? ` (${l.evidence.slice(0, 120)})` : ""}` : "full"}${l.confident ? "" : " · two scans disagreed, check"}`,
       };
     }),
   };
