@@ -5,6 +5,9 @@ import { money } from "@/lib/format";
 import { queryKey } from "@/lib/sourcing";
 import type { SourcingOption } from "@/lib/sourcing";
 import { PriceCheckButton } from "./price-check";
+import { WatchSearch } from "./watch-search";
+import { Watchlist, type WatchRow } from "./watchlist";
+import { canPurchase } from "@/lib/supabase/server";
 
 export const maxDuration = 300;
 
@@ -122,6 +125,32 @@ export default async function InsightsPage() {
     .filter((x): x is NonNullable<typeof x> => !!x)
     .sort((a, b) => (b.saving ?? -1) - (a.saving ?? -1));
   const searching = (watch ?? []).some((w) => w.status === "searching");
+
+  const [{ data: watches }, { data: checks }] = await Promise.all([
+    supabase.from("price_watch").select("id, query, pay_price, target_price, status, last_checked_at").order("created_at", { ascending: false }),
+    supabase.from("price_watch_checks").select("watch_id, checked_at, best_price, unit_label, seller, url").order("checked_at", { ascending: false }).limit(400),
+  ]);
+  const checksBy = new Map<string, NonNullable<typeof checks>>();
+  for (const c of checks ?? []) {
+    const l = checksBy.get(c.watch_id) ?? [];
+    l.push(c);
+    checksBy.set(c.watch_id, l);
+  }
+  const watchlist: WatchRow[] = (watches ?? []).map((w) => {
+    const cs = checksBy.get(w.id) ?? [];
+    const latest = cs[0];
+    return {
+      id: w.id,
+      query: w.query,
+      payPrice: w.pay_price == null ? null : Number(w.pay_price),
+      targetPrice: w.target_price == null ? null : Number(w.target_price),
+      status: w.status as WatchRow["status"],
+      lastCheckedAt: w.last_checked_at,
+      best: latest && latest.best_price != null ? { price: Number(latest.best_price), unit: latest.unit_label ?? "unit", seller: latest.seller, url: latest.url } : null,
+      history: cs.filter((c) => c.best_price != null).map((c) => Number(c.best_price)).reverse(),
+    };
+  });
+  const canWatch = canPurchase(profile.role);
   void reqIds;
 
   return (
@@ -182,10 +211,19 @@ export default async function InsightsPage() {
           </section>
         </div>
 
+        <section className="card card-pad stack" aria-labelledby="watchlist" style={{ gap: 14 }}>
+          <div className="stack" style={{ gap: 2 }}>
+            <h2 id="watchlist">Price watch</h2>
+            <span className="small muted">Search the web for any product and keep an eye on it. Web prices are a lead to check, not a quote, and vendor contract prices won't show up here.</span>
+          </div>
+          {canWatch ? <WatchSearch /> : <p className="small muted">Purchasing can search and add products.</p>}
+          <Watchlist rows={watchlist} canEdit={canWatch} />
+        </section>
+
         <section className="card" aria-labelledby="watch">
           <div className="card-head">
             <div className="stack" style={{ gap: 2 }}>
-              <h2 id="watch">Price watch</h2>
+              <h2 id="watch">Your top items vs the web</h2>
               <span className="small muted">Checks the web for your 5 biggest-spend items. Savings are shown only when the unit matches yours.</span>
             </div>
             <PriceCheckButton running={searching} />
