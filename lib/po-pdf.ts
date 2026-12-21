@@ -1,4 +1,5 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib";
+import { CORE, MARK_DOTS_SMALL, WORDMARK } from "@/lib/brand";
 
 export type PoData = {
   poNumber: string;
@@ -13,6 +14,17 @@ export type PoData = {
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
+/** Small "Sent with Flintom" mark at the foot of a page: the dot spiral and the outlined wordmark. */
+function brandFooter(page: PDFPage, x: number, y: number, muted: ReturnType<typeof rgb>, font: Awaited<ReturnType<PDFDocument["embedFont"]>>) {
+  const navy = rgb(0.043, 0.106, 0.2), orange = rgb(1, 0.353, 0.122);
+  page.drawText("Sent with", { x, y: y + 4, size: 8, font, color: muted });
+  const mx = x + font.widthOfTextAtSize("Sent with", 8) + 6, size = 14, k = size / 64;
+  for (const [dx, dy, r] of MARK_DOTS_SMALL) page.drawCircle({ x: mx + dx * k, y: y + size - dy * k, size: r * k, color: navy });
+  page.drawCircle({ x: mx + 32 * k, y: y + size - 32 * k, size: CORE.small * k, color: orange });
+  const wk = 7 / WORDMARK.height;
+  page.drawSvgPath(WORDMARK.d, { x: mx + size + 4, y: y + 3.5 + 7, scale: wk, color: navy });
+}
+
 /** A plain one-page-per-30-lines purchase order PDF. */
 export async function renderPoPdf(po: PoData): Promise<Buffer> {
   const pdf = await PDFDocument.create();
@@ -20,7 +32,7 @@ export async function renderPoPdf(po: PoData): Promise<Buffer> {
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const ink = rgb(0.06, 0.09, 0.16);
   const muted = rgb(0.36, 0.39, 0.45);
-  const accent = rgb(0.06, 0.46, 0.43);
+  const accent = rgb(0.043, 0.106, 0.2); // brand navy
   const W = 612, H = 792, M = 50;
   const cols = [M, M + 280, M + 340, M + 420, W - M];
 
@@ -86,5 +98,6 @@ export async function renderPoPdf(po: PoData): Promise<Buffer> {
     y -= 16;
     text(clip(`Note: ${po.note}`, W - 2 * M, 9), M, y, 9, font, muted);
   }
+  for (const pg of pdf.getPages()) brandFooter(pg, M, 24, muted, font);
   return Buffer.from(await pdf.save());
 }

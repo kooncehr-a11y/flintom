@@ -1,3 +1,4 @@
+import { BRAND, CORE, MARK_DOTS, MARK_DOTS_SMALL, WORDMARK } from "@/lib/brand";
 // Small stroke icons, drawn inline so they inherit text color.
 type P = { size?: number };
 const base = (size = 20) => ({
@@ -12,14 +13,30 @@ const base = (size = 20) => ({
   "aria-hidden": true,
 });
 
-export const Logo = ({ size = 28 }: P) => (
-  <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" rx="2" fill="#0A2540" />
-    <rect x="7" y="5" width="18" height="22" fill="#fff" />
-    <path d="M10 11h12M10 15h12M10 19h7" stroke="#C6CCC6" strokeWidth="1.5" />
-    <path d="m15 20.5 3 3 7.5-9" fill="none" stroke="#533AFD" strokeWidth="2.6" strokeLinecap="square" />
-  </svg>
-);
+/** The Flintom dot spiral. One source (lib/brand.ts): under 33px it switches to the simplified spiral. */
+export const Logo = ({ size = 28, tone = "dark" }: P & { tone?: "dark" | "light" }) => {
+  const small = size <= 32;
+  const dots = small ? MARK_DOTS_SMALL : MARK_DOTS;
+  const fill = tone === "dark" ? BRAND.navy : "#fff";
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      {dots.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill={fill} />)}
+      <circle cx="32" cy="32" r={Math.max(small ? CORE.small : CORE.full, (2.2 * 64) / size)} fill={BRAND.orange} />
+    </svg>
+  );
+};
+/** Mark + FLINTOM wordmark, outlined so it looks identical everywhere. `height` is the mark's height. */
+export const Wordmark = ({ height = 28, tone = "dark", label = "Flintom" }: { height?: number; tone?: "dark" | "light"; label?: string }) => {
+  const fill = tone === "dark" ? BRAND.navy : "#fff";
+  const textH = height / 1.8;
+  const textW = (WORDMARK.width / WORDMARK.height) * textH;
+  return (
+    <span role="img" aria-label={label} style={{ display: "inline-flex", alignItems: "center", gap: textH * 0.5 }}>
+      <Logo size={height} tone={tone} />
+      <svg width={textW} height={textH} viewBox={`0 0 ${WORDMARK.width} ${WORDMARK.height}`} aria-hidden="true"><path d={WORDMARK.d} fill={fill} /></svg>
+    </span>
+  );
+};
 export const CameraIcon = ({ size }: P) => (
   <svg {...base(size)}><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></svg>
 );

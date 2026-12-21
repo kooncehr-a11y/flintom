@@ -30,13 +30,13 @@ export async function sendEmail(opts: { to: string | string[]; subject: string; 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 export function emailLayout(title: string, body: string, cta?: { label: string; url: string }) {
-  return `<!doctype html><html><body style="margin:0;background:#f5f6f8;font-family:Inter,Arial,sans-serif;color:#0f172a">
+  return `<!doctype html><html><body style="margin:0;background:#f5f6f8;font-family:'IBM Plex Sans',Arial,sans-serif;color:#0f172a">
   <div style="max-width:560px;margin:0 auto;padding:24px 16px">
-    <div style="font-weight:700;font-size:15px;margin-bottom:16px;color:#0f766e">Flintom Reqs</div>
+    <div style="margin-bottom:16px"><img src="${siteUrl()}/brand/flintom-logo.png" alt="Flintom" height="22" style="display:block;height:22px;width:auto;border:0"></div>
     <div style="background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:22px">
       <h1 style="font-size:20px;margin:0 0 12px">${esc(title)}</h1>
       ${body}
-      ${cta ? `<p style="margin:20px 0 0"><a href="${esc(cta.url)}" style="display:inline-block;background:#0f766e;color:#fff;text-decoration:none;font-weight:600;padding:12px 18px;border-radius:10px">${esc(cta.label)}</a></p>` : ""}
+      ${cta ? `<p style="margin:20px 0 0"><a href="${esc(cta.url)}" style="display:inline-block;background:#0B1B33;color:#fff;text-decoration:none;font-weight:600;padding:12px 18px;border-radius:10px">${esc(cta.label)}</a></p>` : ""}
     </div>
   </div></body></html>`;
 }

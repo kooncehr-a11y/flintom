@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { canApprove, canPurchase, createClient, type Role } from "@/lib/supabase/server";
 import { signOut } from "./actions";
-import { BoxIcon, CameraIcon, CartIcon, ChartIcon, GearIcon, HomeIcon, InboxIcon, ListIcon, Logo, PlusIcon, SearchIcon, ShelfSmIcon } from "./icons";
+import { BoxIcon, CameraIcon, CartIcon, ChartIcon, GearIcon, HomeIcon, InboxIcon, ListIcon, PlusIcon, Wordmark, SearchIcon, ShelfSmIcon } from "./icons";
 
 type NavLink = { href: string; label: string; icon: React.ReactNode; badge?: number };
 
@@ -51,7 +51,7 @@ export async function Nav({ current, name, role, pendingCount, actions }: { curr
           <span className="ws-mark" aria-hidden="true">{initials(propertyName)}</span>
           <span className="ws-text">
             <span className="ws-name">{propertyName}</span>
-            <span className="ws-sub">Flintom Reqs</span>
+            <span className="ws-sub"><Wordmark height={13} label="Flintom" /></span>
           </span>
         </Link>
         <form action="/search" className="side-search" role="search">
@@ -124,9 +124,8 @@ export async function Nav({ current, name, role, pendingCount, actions }: { curr
       {/* Phone */}
       <header className="topbar">
         <div className="topbar-inner">
-          <Link href="/new" className="brand">
-            <Logo />
-            <span>Flintom Reqs</span>
+          <Link href="/new" className="brand" aria-label="Flintom home">
+            <Wordmark height={26} />
           </Link>
           <div className="who">
             {office && (
