@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib";
-import { CORE, MARK_DOTS_SMALL, WORDMARK } from "@/lib/brand";
+import { ACCENT, MARK_DOTS_SMALL, WORDMARK } from "@/lib/brand";
 
 export type PoData = {
   poNumber: string;
@@ -20,7 +20,8 @@ function brandFooter(page: PDFPage, x: number, y: number, muted: ReturnType<type
   page.drawText("Sent with", { x, y: y + 4, size: 8, font, color: muted });
   const mx = x + font.widthOfTextAtSize("Sent with", 8) + 6, size = 14, k = size / 64;
   for (const [dx, dy, r] of MARK_DOTS_SMALL) page.drawCircle({ x: mx + dx * k, y: y + size - dy * k, size: r * k, color: navy });
-  page.drawCircle({ x: mx + 32 * k, y: y + size - 32 * k, size: CORE.small * k, color: orange });
+  const [ax, ay, ar] = ACCENT.small;
+  page.drawCircle({ x: mx + ax * k, y: y + size - ay * k, size: ar * k, color: orange });
   const wk = 7 / WORDMARK.height;
   page.drawSvgPath(WORDMARK.d, { x: mx + size + 4, y: y + 3.5 + 7, scale: wk, color: navy });
 }

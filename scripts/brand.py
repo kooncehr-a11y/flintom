@@ -10,24 +10,25 @@ import cairosvg
 NAVY, ORANGE, WHITE = "#0B1B33", "#FF5A1F", "#FFFFFF"
 ROOT = "/home/claude/flintom"
 
-def spiral(step, size0, grow, limit, skip=1, maxn=400):
-    """Sunflower spiral on a 64-unit square: (x, y, r) per dot, centre left for the orange core."""
+def ring(outer_n, outer_r, inner_n, inner_r, centre_r):
+    """The refill ring on a 64-unit square: an outer ring (its top dot is the orange one), an inner ring, a centre dot."""
     dots = []
-    for i in range(skip, maxn):
-        a = i * 2.39996; rad = step * math.sqrt(i)
-        if rad > limit: break
-        dots.append((round(32 + rad * math.cos(a), 2), round(32 + rad * math.sin(a), 2), round(size0 + rad * grow, 2)))
-    return dots
+    for i in range(outer_n):
+        a = -math.pi / 2 + 2 * math.pi * i / outer_n
+        dots.append((round(32 + 24 * math.cos(a), 2), round(32 + 24 * math.sin(a), 2), outer_r))
+    for i in range(inner_n):
+        a = 2 * math.pi * i / inner_n
+        dots.append((round(32 + 13 * math.cos(a), 2), round(32 + 13 * math.sin(a), 2), inner_r))
+    dots.append((32, 32, centre_r))
+    return dots[1:], dots[0]   # (navy dots, the orange dot)
 
-FULL = spiral(4.8, 1.4, 0.085, 28.5)        # the simplified spiral (35 dots)
-SMALL = spiral(5.4, 1.6, 0.09, 28.5)        # 27 dots for 32px and under
-CORE_FULL, CORE_SMALL = 3.4, 4.2
-MARK_K, GAP_K = 1.55, 0.36                   # mark height and gap, in multiples of the wordmark's height
-
-def mark_svg(dots, core, dot_color, size=None, bg=None, pad=0):
+FULL, ACC_FULL = ring(18, 3.3, 10, 2.2, 3.0)     # the chosen mark
+SMALL, ACC_SMALL = ring(12, 4.4, 6, 3.2, 3.8)    # fewer, bigger dots for 32px and under
+MARK_K, GAP_K = 1.55, 0.36                    # mark height and gap, in multiples of the wordmark height
+def mark_svg(dots, acc, dot_color, size=None, bg=None, pad=0):
     s = 64 + 2 * pad
     body = "".join(f'<circle cx="{x+pad}" cy="{y+pad}" r="{r}" fill="{dot_color}"/>' for x, y, r in dots)
-    body += f'<circle cx="{32+pad}" cy="{32+pad}" r="{core}" fill="{ORANGE}"/>'
+    body += f'<circle cx="{acc[0]+pad}" cy="{acc[1]+pad}" r="{acc[2]}" fill="{ORANGE}"/>'
     if bg: body = f'<rect width="{s}" height="{s}" rx="{s*0.22:.1f}" fill="{bg}"/>' + body
     wh = f' width="{size}" height="{size}"' if size else ""
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {s} {s}"{wh}>{body}</svg>'
@@ -55,26 +56,27 @@ def logo_svg(dot_color, text_color, height=None):
     m = cap * MARK_K; gap = cap * GAP_K; scale = m / 64
     w = m + gap + word_w
     dots = "".join(f'<circle cx="{x*scale:.1f}" cy="{y*scale:.1f}" r="{r*scale:.1f}" fill="{dot_color}"/>' for x, y, r in FULL)
-    dots += f'<circle cx="{32*scale:.1f}" cy="{32*scale:.1f}" r="{CORE_FULL*scale:.1f}" fill="{ORANGE}"/>'
+    ax, ay, ar = ACC_FULL
+    dots += f'<circle cx="{ax*scale:.1f}" cy="{ay*scale:.1f}" r="{ar*scale:.1f}" fill="{ORANGE}"/>'
     word = f'<path transform="translate({m+gap:.0f} {(m-cap)/2:.0f})" d="{WORD_PATH}" fill="{text_color}"/>'
     hw = f' height="{height}" width="{round(height*w/m)}"' if height else ""
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0f} {m:.0f}"{hw}>{dots}{word}</svg>'
 
 files = {
-    "public/brand/flintom-mark.svg": mark_svg(FULL, CORE_FULL, NAVY),
-    "public/brand/flintom-mark-white.svg": mark_svg(FULL, CORE_FULL, WHITE),
-    "public/brand/flintom-mark-small.svg": mark_svg(SMALL, CORE_SMALL, NAVY),
+    "public/brand/flintom-mark.svg": mark_svg(FULL, ACC_FULL, NAVY),
+    "public/brand/flintom-mark-white.svg": mark_svg(FULL, ACC_FULL, WHITE),
+    "public/brand/flintom-mark-small.svg": mark_svg(SMALL, ACC_SMALL, NAVY),
     "public/brand/flintom-logo.svg": logo_svg(NAVY, NAVY),
     "public/brand/flintom-logo-white.svg": logo_svg(WHITE, WHITE),
-    "public/brand/flintom-icon.svg": mark_svg(SMALL, CORE_SMALL, WHITE, bg=NAVY, pad=10),
+    "public/brand/flintom-icon.svg": mark_svg(SMALL, ACC_SMALL, WHITE, bg=NAVY, pad=10),
 }
 for p, s in files.items(): open(f"{ROOT}/{p}", "w").write(s)
 
 def png(svg, path, w, h=None):
     cairosvg.svg2png(bytestring=svg.encode(), write_to=f"{ROOT}/{path}", output_width=w, output_height=h or w)
-icon_big = mark_svg(FULL, CORE_FULL, WHITE, bg=NAVY, pad=12)      # 180px and up: the full spiral reads fine
-icon_small = mark_svg(SMALL, CORE_SMALL, WHITE, bg=NAVY, pad=8)   # browser tab: the simplified one
-maskable = mark_svg(FULL, CORE_FULL, WHITE, bg=None, pad=34).replace('<svg ', '<svg style="background:#0B1B33" ').replace('viewBox="0 0 132 132">', f'viewBox="0 0 132 132"><rect width="132" height="132" fill="{NAVY}"/>')
+icon_big = mark_svg(FULL, ACC_FULL, WHITE, bg=NAVY, pad=12)      # 180px and up: the full ring
+icon_small = mark_svg(SMALL, ACC_SMALL, WHITE, bg=NAVY, pad=8)   # browser tab: the lighter ring
+maskable = mark_svg(FULL, ACC_FULL, WHITE, bg=None, pad=34).replace('<svg ', '<svg style="background:#0B1B33" ').replace('viewBox="0 0 132 132">', f'viewBox="0 0 132 132"><rect width="132" height="132" fill="{NAVY}"/>')
 png(icon_small, "app/icon.png", 64)
 png(icon_big, "app/apple-icon.png", 180)
 png(icon_big, "public/icon-192.png", 192)
@@ -87,11 +89,12 @@ png(logo_svg(WHITE, WHITE), "public/brand/flintom-logo-white.png", lw * 4, 256)
 # The same geometry for the app's React logo and the PO PDF.
 ts = f"""// Generated by scripts/brand.py. Edit that script, not this file: every logo comes from it.
 export const BRAND = {{ navy: "{NAVY}", orange: "{ORANGE}" }};
-/** The chosen spiral: [x, y, r] on a 64-unit square. */
+/** The refill ring: navy dots as [x, y, r] on a 64-unit square. */
 export const MARK_DOTS: [number, number, number][] = {json.dumps([list(d) for d in FULL])};
 /** Fewer, bigger dots for 32px and under. */
 export const MARK_DOTS_SMALL: [number, number, number][] = {json.dumps([list(d) for d in SMALL])};
-export const CORE = {{ full: {CORE_FULL}, small: {CORE_SMALL} }};
+/** The orange dot (the gap being filled), [x, y, r]. */
+export const ACCENT = {{ full: {json.dumps(list(ACC_FULL))}, small: {json.dumps(list(ACC_SMALL))} }} as {{ full: [number, number, number]; small: [number, number, number] }};
 /** In the lockup the mark is {MARK_K}x the wordmark's cap height, with a {GAP_K}x gap. */
 export const LOCKUP = {{ mark: {MARK_K}, gap: {GAP_K} }};
 /** "Flintom" outlined in IBM Plex Serif Medium, in font units: viewBox 0 0 {WORD_VIEW[0]} {WORD_VIEW[1]} (height = tallest letter). */

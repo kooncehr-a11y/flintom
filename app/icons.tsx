@@ -1,4 +1,4 @@
-import { BRAND, CORE, LOCKUP, MARK_DOTS, MARK_DOTS_SMALL, WORDMARK } from "@/lib/brand";
+import { ACCENT, BRAND, LOCKUP, MARK_DOTS, MARK_DOTS_SMALL, WORDMARK } from "@/lib/brand";
 // Small stroke icons, drawn inline so they inherit text color.
 type P = { size?: number };
 const base = (size = 20) => ({
@@ -13,15 +13,16 @@ const base = (size = 20) => ({
   "aria-hidden": true,
 });
 
-/** The Flintom dot spiral. One source (lib/brand.ts): under 33px it switches to the simplified spiral. */
+/** The Flintom refill ring. One source (lib/brand.ts): under 33px it switches to the lighter ring. */
 export const Logo = ({ size = 28, tone = "dark" }: P & { tone?: "dark" | "light" }) => {
   const small = size <= 32;
   const dots = small ? MARK_DOTS_SMALL : MARK_DOTS;
+  const acc = small ? ACCENT.small : ACCENT.full;
   const fill = tone === "dark" ? BRAND.navy : "#fff";
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
       {dots.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill={fill} />)}
-      <circle cx="32" cy="32" r={Math.max(small ? CORE.small : CORE.full, (2.2 * 64) / size)} fill={BRAND.orange} />
+      <circle cx={acc[0]} cy={acc[1]} r={acc[2]} fill={BRAND.orange} />
     </svg>
   );
 };
