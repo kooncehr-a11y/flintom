@@ -16,12 +16,11 @@ const money = (n: number) => n.toLocaleString("en-US", { style: "currency", curr
 
 /** Small "Sent with Flintom" mark at the foot of a page: the dot spiral and the outlined wordmark. */
 function brandFooter(page: PDFPage, x: number, y: number, muted: ReturnType<typeof rgb>, font: Awaited<ReturnType<PDFDocument["embedFont"]>>) {
-  const navy = rgb(0.043, 0.106, 0.2), green = rgb(0.059, 0.42, 0.31);
+  const navy = rgb(0.043, 0.106, 0.2), green = rgb(0.298, 0.765, 0.541);
   page.drawText("Sent with", { x, y: y + 4, size: 8, font, color: muted });
   const mx = x + font.widthOfTextAtSize("Sent with", 8) + 6, size = 14, k = size / 64;
   for (const [dx, dy, r] of MARK_DOTS_SMALL) page.drawCircle({ x: mx + dx * k, y: y + size - dy * k, size: r * k, color: navy });
-  const [ax, ay, ar] = ACCENT.small;
-  page.drawCircle({ x: mx + ax * k, y: y + size - ay * k, size: ar * k, color: green });
+  for (const [ax, ay, ar] of ACCENT.small) page.drawCircle({ x: mx + ax * k, y: y + size - ay * k, size: ar * k, color: green });
   const wk = 7 / WORDMARK.height;
   page.drawSvgPath(WORDMARK.d, { x: mx + size + 4, y: y + 3.5 + 7, scale: wk, color: navy });
 }

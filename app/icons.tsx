@@ -22,7 +22,7 @@ export const Logo = ({ size = 28, tone = "dark" }: P & { tone?: "dark" | "light"
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
       {dots.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill={fill} />)}
-      <circle cx={acc[0]} cy={acc[1]} r={acc[2]} fill={tone === "dark" ? BRAND.accent : BRAND.accentOnDark} />
+      {acc.map(([x, y, r], i) => <circle key={`a${i}`} cx={x} cy={y} r={r} fill={BRAND.accent} />)}
     </svg>
   );
 };
