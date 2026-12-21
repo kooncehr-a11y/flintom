@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { canApprove, canPurchase, createClient, type Role } from "@/lib/supabase/server";
 import { signOut } from "./actions";
-import { BoxIcon, CameraIcon, CartIcon, ChartIcon, GearIcon, HomeIcon, InboxIcon, ListIcon, PlusIcon, Wordmark, SearchIcon, ShelfSmIcon } from "./icons";
+import { BoxIcon, TruckIcon, CameraIcon, CartIcon, ChartIcon, GearIcon, HomeIcon, InboxIcon, ListIcon, PlusIcon, Wordmark, SearchIcon, ShelfSmIcon } from "./icons";
 
 type NavLink = { href: string; label: string; icon: React.ReactNode; badge?: number };
 
@@ -21,13 +21,14 @@ export async function Nav({ current, name, role, pendingCount, actions }: { curr
     ...(office ? [{ href: "/dashboard", label: "Overview", icon: <HomeIcon /> }] : []),
     { href: "/my", label: "My requests", icon: <ListIcon /> },
     ...(canApprove(role) ? [{ href: "/approvals", label: "Approvals", icon: <InboxIcon />, badge: pendingCount || 0 }] : []),
-    ...(canPurchase(role) || role === "manager" ? [{ href: "/purchasing", label: "Purchasing", icon: <CartIcon /> }] : []),
+    ...(canPurchase(role) || role === "manager" ? [{ href: "/purchasing", label: "Purchasing", icon: <CartIcon /> }, { href: "/receive", label: "Deliveries", icon: <TruckIcon /> }] : []),
     ...(office ? [{ href: "/insights", label: "Insights", icon: <ChartIcon /> }] : []),
   ];
   const phone: NavLink[] = [
     { href: "/new", label: "Request", icon: <CameraIcon /> },
     { href: "/my", label: "My requests", icon: <ListIcon /> },
     ...(canApprove(role) ? [{ href: "/approvals", label: "Approve", icon: <InboxIcon />, badge: pendingCount || 0 }] : []),
+    ...(canPurchase(role) || role === "manager" ? [{ href: "/receive", label: "Deliveries", icon: <TruckIcon /> }] : []),
     ...(office ? [{ href: "/dashboard", label: "Dashboard", icon: <HomeIcon /> }] : []),
   ];
   const isCurrent = (href: string) => current === href || (href !== "/" && current.startsWith(href + "/"));
@@ -38,7 +39,7 @@ export async function Nav({ current, name, role, pendingCount, actions }: { curr
       ]
     : [];
   const titles: Record<string, string> = {
-    "/dashboard": "Overview", "/new": "New request", "/my": "My requests", "/approvals": "Approvals", "/purchasing": "Purchasing",
+    "/dashboard": "Overview", "/new": "New request", "/my": "My requests", "/approvals": "Approvals", "/purchasing": "Purchasing", "/receive": "Deliveries",
     "/insights": "Insights", "/settings": "Settings", "/search": "Search",
   };
   const title = Object.entries(titles).find(([h]) => isCurrent(h))?.[1] ?? (current.startsWith("/orders") ? "Order" : "");

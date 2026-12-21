@@ -155,3 +155,62 @@ export async function readInvoice(image: string, media_type: Media, rows: PoRow[
     flags,
   };
 }
+
+export type OpenOrderForMatch = { id: string; po_number: number; vendor: string; rows: PoRow[] };
+export type SlipMatch = { order_id: string | null; reason: string | null; result: SlipResult | null };
+
+/**
+ * Read a packing slip and work out which open order it belongs to (vendor name, PO number printed on it, items),
+ * then count what arrived for that order. order_id is null when the slip can't be tied to one order.
+ */
+export async function matchSlipToOrder(image: string, media_type: Media, orders: OpenOrderForMatch[]): Promise<SlipMatch> {
+  const list = orders
+    .map((o, oi) => `Order ${oi}: PO #${o.po_number} · ${o.vendor}\n` + o.rows.map((r, i) => `  ${i}: ${r.description} — ordered ${r.qty}${r.unit ? " " + r.unit : ""}`).join("\n"))
+    .join("\n\n");
+  const schema = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      order_index: { type: ["integer", "null"] },
+      reason: { type: ["string", "null"] },
+      received: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: { index: { type: "integer" }, qty: { type: "number" }, confident: { type: "boolean" } },
+          required: ["index", "qty", "confident"],
+        },
+      },
+      extra_items: { type: "array", items: { type: "string" } },
+      notes: { type: ["string", "null"] },
+    },
+    required: ["order_index", "reason", "received", "extra_items", "notes"],
+  };
+  const prompt =
+    "This photo is a packing slip or delivery ticket for goods that just arrived. Below are our open purchase orders. " +
+    "Decide which ONE order the slip belongs to, using the vendor name, a PO number printed on the slip, and the items. " +
+    "Give its order_index, or null if you can't tell or it matches none (a wrong match is worse than null). Put the evidence in reason, in one short sentence. " +
+    "Then, for that order's lines only, give the quantity delivered (0 if missing or backordered), with confident false if you can't tell. " +
+    "List anything delivered that isn't on the order in extra_items, and note substitutions, backorders or damage in notes.\n\n" +
+    list;
+  const run = (model: string) =>
+    readImageAsJson<{ order_index: number | null; reason: string | null; received: { index: number; qty: number; confident: boolean }[]; extra_items: string[]; notes: string | null }>({ model, image, media_type, prompt, schema, maxTokens: 4000 });
+  // Picking the wrong order would record counts against the wrong delivery, so use the stronger model.
+  const out = await run(STRONG_MODEL).catch(() => run(FAST_MODEL));
+  const order = out.order_index != null ? orders[out.order_index] : undefined;
+  if (!order) return { order_id: null, reason: out.reason ? String(out.reason).slice(0, 200) : null, result: null };
+  const byIndex = new Map((out.received ?? []).map((r) => [r.index, r]));
+  return {
+    order_id: order.id,
+    reason: out.reason ? String(out.reason).slice(0, 200) : null,
+    result: {
+      rows: order.rows.map((r, i) => {
+        const got = byIndex.get(i);
+        return { key: r.key, received: Math.max(0, Math.min(Number(got?.qty ?? 0), r.qty * 10)), confident: got ? !!got.confident : false };
+      }),
+      extras: (out.extra_items ?? []).slice(0, 20).map((s) => String(s).slice(0, 120)),
+      notes: out.notes ? String(out.notes).slice(0, 400) : null,
+    },
+  };
+}
