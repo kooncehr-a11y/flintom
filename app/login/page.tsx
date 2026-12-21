@@ -54,13 +54,15 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="shell narrow" style={{ paddingTop: 48 }}>
-      <div className="stack" style={{ gap: 4 }}>
-        <span style={{ marginBottom: 16 }}><Wordmark height={40} /></span>
-        <h1>{mode === "in" ? "Sign in" : "Create an account"}</h1>
-        <p className="muted small">Rec sheets and restock photos to approved vendor orders.</p>
+    <main className="shell narrow" style={{ paddingTop: "max(40px, 10vh)" }}>
+      <div style={{ display: "flex", justifyContent: "center", marginBottom: 8 }}>
+        <Wordmark height={40} />
       </div>
-      <form className="card card-pad stack" onSubmit={submit}>
+      <form className="card card-pad stack" onSubmit={submit} style={{ gap: 14 }}>
+        <div className="stack" style={{ gap: 4, textAlign: "center", marginBottom: 4 }}>
+          <h1>{mode === "in" ? "Sign in" : "Create an account"}</h1>
+          <p className="muted small">Rec sheets and restock photos to approved vendor orders.</p>
+        </div>
         {mode === "up" && (
           <label className="field">Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></label>
         )}
