@@ -149,8 +149,8 @@ strong { font-weight: 600; }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 
 /* ---------- Buttons ---------- */
-.btn { min-height: 38px; padding: 0 16px; border-radius: var(--radius-sm); border: 1px solid #c9cdf6; background: var(--card); color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; box-shadow: 0 1px 1px rgba(16,24,40,.04); transition: background .12s, border-color .12s, color .12s; }
-.btn:hover { background: #f7f6ff; border-color: var(--accent); text-decoration: none; }
+.btn { min-height: 38px; padding: 0 16px; border-radius: var(--radius-sm); border: 1px solid #c9d3dd; background: var(--card); color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; box-shadow: 0 1px 1px rgba(16,24,40,.04); transition: background .12s, border-color .12s, color .12s; }
+.btn:hover { background: #f3f8f5; border-color: var(--accent); text-decoration: none; }
 .btn:active { transform: translateY(1px); }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -252,7 +252,7 @@ table.t .num { text-align: right; white-space: nowrap; }
 .toast svg { color: #7ee2a8; flex: none; }
 .toast-error svg { color: #ff8f8a; }
 .toast span { flex: 1; }
-.toast-action { border: 0; background: transparent; color: #b9c6ff; font: inherit; font-weight: 700; cursor: pointer; padding: 4px 6px; }
+.toast-action { border: 0; background: transparent; color: #8fe0b8; font: inherit; font-weight: 700; cursor: pointer; padding: 4px 6px; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 
 .sk { background: linear-gradient(90deg, #eceef2 25%, #f5f6f8 50%, #eceef2 75%); background-size: 200% 100%; animation: sk 1.2s ease-in-out infinite; border-radius: 6px; }
