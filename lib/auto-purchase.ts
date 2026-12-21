@@ -24,7 +24,7 @@ export async function autoPurchaseStatus(supabase: Supa, propertyId: string, now
     vendorIds.length
       ? supabase.from("vendors").select("id, email, order_days, order_cutoff, auto_hold, auto_skip_until").in("id", vendorIds)
       : Promise.resolve({ data: [] as { id: string; email: string | null; order_days: number[] | null; order_cutoff: string | null; auto_hold: boolean; auto_skip_until: string | null }[] }),
-    supabase.from("purchase_orders").select("total").eq("property_id", propertyId).eq("auto", true).gte("created_at", startOfLocalDay(now, tz).toISOString()),
+    supabase.from("purchase_orders").select("total").eq("property_id", propertyId).eq("auto", true).neq("status", "cancelled").gte("created_at", startOfLocalDay(now, tz).toISOString()),
     prop?.auto_purchase_by ? supabase.from("profiles").select("full_name").eq("id", prop.auto_purchase_by).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const settings: AutoStatus["settings"] = {

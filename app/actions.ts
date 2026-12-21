@@ -870,3 +870,39 @@ export async function importCatalog(input: z.infer<typeof importSchema>) {
   revalidatePath("/purchasing");
   return { ok: true as const, vendorsCreated, created, updated, compared, unchanged };
 }
+
+
+const manySchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(50), decision: z.literal("approved") });
+
+/** Approve several requests as they are. Each goes through the same checks and notices as approving one. */
+export async function decideMany(input: z.infer<typeof manySchema>) {
+  const parsed = manySchema.safeParse(input);
+  if (!parsed.success) return { error: "Pick the requests to approve." };
+  const { profile } = await requireUser();
+  if (!canApprove(profile.role)) return { error: "Only managers can approve." };
+  let done = 0;
+  const failed: string[] = [];
+  for (const id of parsed.data.ids) {
+    const res = await decideRequisition({ requisition_id: id, decision: "approved" });
+    if ("error" in res && res.error) failed.push(id);
+    else done++;
+  }
+  revalidatePath("/approvals");
+  return { ok: true as const, done, failed };
+}
+
+const cancelSchema = z.object({ po_id: z.string().uuid(), reason: z.string().trim().max(300).optional() });
+
+/** Cancel an order nothing has arrived for. Its items go back on the order sheet. The vendor is not told: contact them if it was already sent. */
+export async function cancelPo(input: z.infer<typeof cancelSchema>) {
+  const parsed = cancelSchema.safeParse(input);
+  if (!parsed.success) return { error: "Invalid order." };
+  const { supabase, profile } = await requireUser();
+  if (!(canPurchase(profile.role) || canApprove(profile.role))) return { error: "Only purchasing and managers can cancel orders." };
+  const { data, error } = await supabase.rpc("cancel_po", { p_po_id: parsed.data.po_id, p_reason: parsed.data.reason ?? "" });
+  if (error) return { error: /nothing received/.test(error.message) ? "Part of this order has already been received, so it can't be cancelled." : "Couldn't cancel the order." };
+  revalidatePath("/purchasing");
+  revalidatePath(`/orders/${parsed.data.po_id}`);
+  revalidatePath("/receive");
+  return { ok: true as const, returned: Number(data ?? 0) };
+}

@@ -3,7 +3,8 @@ import { untilLabel } from "../nav";
 import { EmptyState, Nav } from "../nav";
 import { InboxIcon } from "../icons";
 import { canApprove, requireUser } from "@/lib/supabase/server";
-import { ApprovalCard, type PendingReq } from "./approval-card";
+import type { PendingReq } from "./approval-card";
+import { ApprovalList } from "./approval-list";
 
 export default async function ApprovalsPage() {
   const { supabase, profile } = await requireUser();
@@ -109,7 +110,7 @@ export default async function ApprovalsPage() {
             New rec sheets show up here. Restocks up to full skip this step.
           </EmptyState>
         )}
-        {reqs.map((r) => <ApprovalCard key={r.id} req={r} canDecide={canApprove(profile.role)} />)}
+        {reqs.length > 0 && <ApprovalList reqs={reqs} canDecide={canApprove(profile.role)} />}
       </main>
     </>
   );

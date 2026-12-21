@@ -57,7 +57,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       .select("id, created_at, decided_at, status, source, auto_approved, created_by, decided_by, department_id, requisition_lines(qty, est_unit_price)")
       .order("created_at", { ascending: false })
       .limit(10),
-    supabase.from("purchase_orders").select("id, po_number, created_at, received_at, status, total, vendors(name)").order("created_at", { ascending: false }).limit(8),
+    supabase.from("purchase_orders").select("id, po_number, created_at, received_at, status, total, vendors(name)").neq("status", "cancelled").order("created_at", { ascending: false }).limit(8),
   ]);
 
   // ---- KPIs, this period vs the one before ----

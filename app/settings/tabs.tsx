@@ -8,8 +8,7 @@ export function SettingsTabs({ current, role }: { current: string; role: Role })
     { href: "/settings/catalog", label: "Catalog" },
     { href: "/settings/import", label: "Import" },
     { href: "/settings/locations", label: "Restock spots" },
-    { href: "/settings/tests", label: "Photo tests" },
-    ...(role === "admin" ? [{ href: "/settings/team", label: "Team" }] : []),
+    ...(role === "admin" ? [{ href: "/settings/tests", label: "Photo tests" }, { href: "/settings/team", label: "Team" }] : []),
   ];
   return (
     <nav className="nav subnav" aria-label="Settings sections" style={{ flexWrap: "wrap", marginBottom: 4 }}>

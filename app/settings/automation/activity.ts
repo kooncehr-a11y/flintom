@@ -25,7 +25,7 @@ export async function loadActivity(supabase: Supa, limit = 25): Promise<Activity
       .limit(limit),
     supabase
       .from("purchase_orders")
-      .select("id, po_number, created_at, total, emailed, sent_to, vendors(name)")
+      .select("id, po_number, created_at, total, emailed, sent_to, status, vendors(name)")
       .eq("auto", true)
       .order("created_at", { ascending: false })
       .limit(limit),
@@ -62,7 +62,7 @@ export async function loadActivity(supabase: Supa, limit = 25): Promise<Activity
     events.push({
       at: p.created_at,
       kind: "ordered",
-      title: `Ordered: PO #${p.po_number} to ${v}, ${money(Number(p.total ?? 0))}`,
+      title: `Ordered: PO #${p.po_number} to ${v}, ${money(Number(p.total ?? 0))}${p.status === "cancelled" ? " (later cancelled)" : ""}`,
       why: p.emailed
         ? `Auto-purchasing emailed it${p.sent_to ? ` to ${p.sent_to}` : ""}.`
         : "Auto-purchasing created it, but it wasn't emailed. Send the PDF yourself.",

@@ -19,7 +19,7 @@ export type PendingReq = {
 
 const sourceLabel: Record<string, string> = { rec_sheet: "Rec sheet photo", restock: "Restock photo", manual: "Typed in" };
 
-export function ApprovalCard({ req, canDecide }: { req: PendingReq; canDecide: boolean }) {
+export function ApprovalCard({ req, canDecide, onDecided }: { req: PendingReq; canDecide: boolean; onDecided?: () => void }) {
   const [qtys, setQtys] = useState<Record<string, number>>(Object.fromEntries(req.lines.map((l) => [l.id, l.qty])));
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -46,6 +46,7 @@ export function ApprovalCard({ req, canDecide }: { req: PendingReq; canDecide: b
         return;
       }
       toast(decision === "approved" ? `Approved · ${req.department} is on the order sheet` : "Request denied");
+      onDecided?.();
     });
   }
 

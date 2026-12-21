@@ -43,7 +43,7 @@ export function NewRequest({ departments, items, locations, initialSpot }: { dep
   return (
     <div className="stack" style={{ gap: 16 }}>
       <div className="page-head">
-        <h1>{showSpot ? `Restock ${spotName}` : tab === "restock" ? "Restock a shelf" : "What do you need?"}</h1>
+        <h1>{showSpot ? `Restock ${spotName}` : tab === "restock" ? "Restock a spot" : "What do you need?"}</h1>
         {showSpot && <button className="btn btn-ghost btn-sm" onClick={() => setSpot(null)}>Not this spot?</button>}
       </div>
       {!showSpot && <div className="tabs" role="tablist" aria-label="How to add items">
@@ -529,9 +529,9 @@ function Restock({ initialLocationId, hidePicker, locations, departments, initia
       {!hidePicker && (
         <div className="grid2" style={{ gridTemplateColumns: location ? "1fr" : "1fr 1fr", gap: 12 }}>
           <label className="field">
-            Shelf
+            Spot
             <select value={locationId} onChange={(e) => { setLocationId(e.target.value); reset(); }}>
-              <option value="">Any shelf, no setup</option>
+              <option value="">Any spot, no setup</option>
               {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
           </label>
@@ -564,10 +564,10 @@ function Restock({ initialLocationId, hidePicker, locations, departments, initia
 
       {saveOffer && (
         <div className="card card-pad stack" style={{ gap: 10 }}>
-          <strong>Save this shelf?</strong>
+          <strong>Save this as a restock spot?</strong>
           <span className="small muted">Once it's restocked, pick it from the list and take its full photo. After that, every count is a straight comparison.</span>
           <div className="row" style={{ gap: 8 }}>
-            <input value={spotName} onChange={(e) => setSpotName(e.target.value)} placeholder="e.g. Banquet milk fridge" aria-label="Shelf name" />
+            <input value={spotName} onChange={(e) => setSpotName(e.target.value)} placeholder="e.g. Banquet milk fridge" aria-label="Spot name" />
             <button className="btn btn-primary" disabled={saving || !spotName.trim()} onClick={saveSpot}>Save</button>
             <button className="btn btn-ghost" onClick={() => setSaveOffer(null)}>Not now</button>
           </div>
@@ -676,7 +676,7 @@ function Restock({ initialLocationId, hidePicker, locations, departments, initia
           <div className="card-head"><span className="small muted">Counted from your photo. Fix any count with − / +.</span></div>
           {unlisted.length > 0 && (
             <p className="warn small" style={{ margin: "12px 16px 4px" }}>
-              Also in the photo, but not on this shelf's list: {unlisted.join("; ")}. Add it in Settings → Restock spots if it belongs here.
+              Also in the photo, but not on this spot's list: {unlisted.join("; ")}. Add it in Settings → Restock spots if it belongs here.
             </p>
           )}
           <ul className="lines">

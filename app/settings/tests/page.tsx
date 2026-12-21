@@ -5,7 +5,7 @@ import { TestBench, type TestRow } from "./bench";
 export const maxDuration = 300;
 
 export default async function TestsPage() {
-  const { supabase, Frame } = await settingsFrame("/settings/tests", "Photo tests");
+  const { supabase, Frame } = await settingsFrame("/settings/tests", "Photo tests", { adminOnly: true });
   const { data } = await supabase.from("shelf_tests").select("id, name, expected, last_result, last_score, last_run_at").order("created_at");
   return (
     <Frame>

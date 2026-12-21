@@ -6,6 +6,7 @@ import { loadOrder } from "@/lib/order";
 import { money } from "@/lib/format";
 import { ReceiveCard } from "./receive";
 import { InvoiceCard } from "./invoice";
+import { CancelOrder } from "./cancel";
 
 export const maxDuration = 90;
 
@@ -14,6 +15,7 @@ const statusLabel: Record<string, { text: string; cls: string }> = {
   partial: { text: "Partly received", cls: "pill-warn" },
   received: { text: "Received", cls: "pill-good" },
   draft: { text: "Draft", cls: "" },
+  cancelled: { text: "Cancelled", cls: "pill-bad" },
 };
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
@@ -27,6 +29,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   if (!order) notFound();
   const st = statusLabel[order.status] ?? { text: order.status, cls: "" };
   const canAct = profile.role !== "staff";
+  const cancelled = order.status === "cancelled";
+  const nothingReceived = order.rows.every((r) => r.received == null);
 
   return (
     <>
@@ -46,7 +50,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           </div>
         </div>
 
-        {canAct ? (
+        {cancelled && (
+          <div className="warn small" role="status">This order was cancelled and its items went back to Purchasing. If the vendor already got it, let them know.</div>
+        )}
+        {canAct && !cancelled && (order.status === "sent" || order.status === "draft") && nothingReceived && <CancelOrder poId={order.id} vendor={order.vendor.name} emailed={order.emailed} />}
+
+        {canAct && !cancelled ? (
           <>
             <ReceiveCard poId={order.id} rows={order.rows.map((r) => ({ key: r.key, description: r.description, qty: r.qty, unit: r.unit, received: r.received, ids: r.ids }))} />
             <InvoiceCard
@@ -55,7 +64,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               invoices={order.invoices}
             />
           </>
-        ) : (
+        ) : cancelled ? null : (
           <div className="card">
             <ul className="lines">
               {order.rows.map((r) => (
