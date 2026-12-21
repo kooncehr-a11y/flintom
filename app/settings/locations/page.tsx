@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { settingsFrame } from "../shell";
 import { LocationsEditor } from "./editor";
 import { loadSpotForecasts } from "@/lib/forecast-data";
@@ -14,6 +15,10 @@ export default async function LocationsPage() {
   return (
     <Frame>
       <p className="small muted">A restock spot is a shelf, fridge or closet with a “full” amount for each item. Staff snap a photo, and the app orders the gap. Every restock is also a count, so the app learns how fast each item is used and suggests what “full” should be.</p>
+      <div className="row between wrap card card-pad" style={{ gap: 8 }}>
+        <span className="small">Put a QR sticker on each spot so staff scan it, take one photo, and skip every question.</span>
+        <Link className="btn btn-sm" href="/settings/locations/stickers">Print spot stickers</Link>
+      </div>
       <LocationsEditor
         departments={departments ?? []}
         items={(items ?? []).map((i) => ({ ...i, last_price: i.last_price == null ? null : Number(i.last_price) }))}

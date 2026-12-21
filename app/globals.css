@@ -363,3 +363,19 @@ code, kbd, .mono, .po-num { font-family: var(--mono); }
 .section-title { font-family: var(--font-serif, inherit); font-size: 20px; font-weight: 500; margin: 22px 0 -4px; }
 .h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .log li { padding-top: 10px; padding-bottom: 10px; }
+
+/* Restock-spot QR stickers */
+.sticker-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.sticker { margin: 0; padding: 18px 18px 14px; background: #fff; border: 1px dashed var(--line); border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; break-inside: avoid; }
+.sticker-brand { display: flex; align-items: center; gap: 8px; font-family: var(--font-serif, inherit); font-size: 15px; color: #0B1B33; }
+.sticker-name { font-family: var(--font-serif, inherit); font-size: 24px; line-height: 1.15; font-weight: 500; color: #0B1B33; overflow-wrap: anywhere; }
+.sticker-qr { width: 100%; max-width: 210px; aspect-ratio: 1; }
+.sticker-qr svg { width: 100%; height: 100%; display: block; }
+.sticker-hint { margin: 0; font-size: 13px; color: #4b5a70; }
+@media print {
+  .sidebar, .deskbar, .topbar, .tabbar, .subnav, .page-head, .no-print { display: none !important; }
+  body, body:has(.sidebar) .shell, .shell { margin: 0 !important; padding: 0 !important; max-width: none !important; background: #fff !important; }
+  .sticker-sheet { grid-template-columns: repeat(2, 3.6in); gap: 0.25in; justify-content: center; padding-top: 0.4in; }
+  .sticker { border: 1px dashed #999; border-radius: 0; padding: 0.2in; }
+  .sticker-qr { max-width: 2.4in; }
+}

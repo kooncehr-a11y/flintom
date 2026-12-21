@@ -27,8 +27,12 @@ type Line = {
 
 type Tab = "rec_sheet" | "restock" | "manual";
 
-export function NewRequest({ departments, items, locations }: { departments: Department[]; items: CatalogItem[]; locations: Location[] }) {
+export function NewRequest({ departments, items, locations, initialSpot }: { departments: Department[]; items: CatalogItem[]; locations: Location[]; initialSpot: string | null }) {
   const [tab, setTab] = useState<Tab>("restock");
+  // Opened from a spot's QR sticker: that spot is already chosen and the rest of the form stays out of the way.
+  const [spot, setSpot] = useState<string | null>(initialSpot);
+  const spotName = locations.find((l) => l.id === spot)?.name;
+  const showSpot = !!spotName && tab === "restock";
   const [shelfFile, setShelfFile] = useState<File | null>(null);
   const [sheetFile, setSheetFile] = useState<File | null>(null);
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
@@ -39,18 +43,19 @@ export function NewRequest({ departments, items, locations }: { departments: Dep
   return (
     <div className="stack" style={{ gap: 16 }}>
       <div className="page-head">
-                <h1>{tab === "restock" ? "Restock a shelf" : "What do you need?"}</h1>
+        <h1>{showSpot ? `Restock ${spotName}` : tab === "restock" ? "Restock a shelf" : "What do you need?"}</h1>
+        {showSpot && <button className="btn btn-ghost btn-sm" onClick={() => setSpot(null)}>Not this spot?</button>}
       </div>
-      <div className="tabs" role="tablist" aria-label="How to add items">
+      {!showSpot && <div className="tabs" role="tablist" aria-label="How to add items">
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
             {t.icon}
             {t.label}
           </button>
         ))}
-      </div>
+      </div>}
       {tab === "restock" ? (
-        <Restock locations={locations} departments={departments} initialFile={shelfFile} onUsedInitial={() => setShelfFile(null)} onSheetPhoto={(f) => { setSheetFile(f); setTab("rec_sheet"); }} />
+        <Restock key={spot ?? "free"} initialLocationId={spot ?? ""} hidePicker={showSpot} locations={locations} departments={departments} initialFile={shelfFile} onUsedInitial={() => setShelfFile(null)} onSheetPhoto={(f) => { setSheetFile(f); setTab("rec_sheet"); }} />
       ) : (
         <Requisition key={tab} mode={tab} departments={departments} items={items} onShelfPhoto={(f) => { setShelfFile(f); setTab("restock"); }} initialFile={tab === "rec_sheet" ? sheetFile : null} onUsedInitial={() => setSheetFile(null)} />
       )}
@@ -321,10 +326,10 @@ function Requisition({ mode, departments, items, onShelfPhoto, initialFile, onUs
 
 type OpenLine = { name: string; unit: string; item_id: string | null; present: number; missing: number; full: number; add: number; confident: boolean; why: string; brandSeen?: boolean };
 
-function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPhoto }: { locations: Location[]; departments: Department[]; initialFile: File | null; onUsedInitial: () => void; onSheetPhoto: (f: File) => void }) {
+function Restock({ initialLocationId, hidePicker, locations, departments, initialFile, onUsedInitial, onSheetPhoto }: { initialLocationId: string; hidePicker: boolean; locations: Location[]; departments: Department[]; initialFile: File | null; onUsedInitial: () => void; onSheetPhoto: (f: File) => void }) {
   const router = useRouter();
   const toast = useToast();
-  const [locationId, setLocationId] = useState(""); // "" = any shelf, no setup
+  const [locationId, setLocationId] = useState(initialLocationId); // "" = any shelf, no setup
   const location = locations.find((l) => l.id === locationId);
   const [counts, setCounts] = useState<Record<string, { count: number; confident: boolean }> | null>(null);
   const [unlisted, setUnlisted] = useState<string[]>([]);
@@ -521,21 +526,25 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
 
   return (
     <div className="stack" style={{ gap: 16 }}>
-      <div className="grid2" style={{ gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        <label className="field">
-          Shelf
-          <select value={locationId} onChange={(e) => { setLocationId(e.target.value); reset(); }}>
-            <option value="">Any shelf, no setup</option>
-            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
-        </label>
-        <label className="field">
-          Department
-          <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-            {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-        </label>
-      </div>
+      {!hidePicker && (
+        <div className="grid2" style={{ gridTemplateColumns: location ? "1fr" : "1fr 1fr", gap: 12 }}>
+          <label className="field">
+            Shelf
+            <select value={locationId} onChange={(e) => { setLocationId(e.target.value); reset(); }}>
+              <option value="">Any shelf, no setup</option>
+              {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+          </label>
+          {!location && (
+            <label className="field">
+              Department
+              <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
+                {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
 
       {location && (
         <div className={location.full_photo_at ? "card card-pad" : "warn"} style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>

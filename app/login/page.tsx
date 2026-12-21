@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Wordmark } from "../icons";
+import { safeNext } from "@/lib/safe-next";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -12,12 +13,14 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [next, setNext] = useState("/");
   const [msg, setMsg] = useState<{ kind: "error" | "info"; text: string } | null>(null);
 
   // Invite links open the sign-up form with the invited email filled in.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.get("signup")) setMode("up");
+    setNext(safeNext(q.get("next")));
     const e = q.get("email");
     if (e) setEmail(e);
   }, []);
@@ -31,18 +34,18 @@ export default function LoginPage() {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       setBusy(false);
       if (error) return setMsg({ kind: "error", text: "Email or password didn't match." });
-      router.replace("/");
+      router.replace(next);
       router.refresh();
     } else {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { data: { full_name: name }, emailRedirectTo: `${window.location.origin}/auth/callback` },
+        options: { data: { full_name: name }, emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
       });
       setBusy(false);
       if (error) return setMsg({ kind: "error", text: error.message });
       if (data.session) {
-        router.replace("/");
+        router.replace(next);
         router.refresh();
       } else {
         setMsg({ kind: "info", text: "Check your email for a link to finish signing up." });

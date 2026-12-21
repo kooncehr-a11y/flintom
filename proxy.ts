@@ -30,8 +30,10 @@ export async function proxy(request: NextRequest) {
   const isPublic = path.startsWith("/api/cron/") || path.startsWith("/login") || path.startsWith("/auth");
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
+    // Remember where they were headed (a restock sticker, say) so sign-in lands back there.
+    const back = path === "/" ? "" : path + request.nextUrl.search;
     url.pathname = "/login";
-    url.search = "";
+    url.search = back ? `?next=${encodeURIComponent(back)}` : "";
     return NextResponse.redirect(url);
   }
   return response;

@@ -5,7 +5,8 @@ import { NewRequest } from "./new-request";
 // Room for background supplier searches that run after a request is sent.
 export const maxDuration = 300;
 
-export default async function NewPage() {
+export default async function NewPage({ searchParams }: { searchParams: Promise<{ spot?: string }> }) {
+  const { spot } = await searchParams;
   const { supabase, profile } = await requireUser();
   const [{ data: departments }, { data: items }, { data: locations }, { count }] = await Promise.all([
     supabase.from("departments").select("id, name").order("name"),
@@ -19,6 +20,7 @@ export default async function NewPage() {
       <Nav current="/new" name={profile.full_name ?? "You"} role={profile.role} pendingCount={count ?? 0} />
       <main className="shell narrow">
         <NewRequest
+          initialSpot={(locations ?? []).some((l) => l.id === spot) ? spot! : null}
           departments={departments ?? []}
           items={(items ?? []).map((i) => ({ ...i, last_price: i.last_price == null ? null : Number(i.last_price) }))}
           locations={(locations ?? []).map((l) => ({
