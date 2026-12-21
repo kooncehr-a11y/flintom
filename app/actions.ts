@@ -80,6 +80,9 @@ export async function createRequisition(input: z.infer<typeof requisitionSchema>
   const { data: autoApproved } = await supabase.rpc("try_auto_approve", { p_requisition_id: req.id });
 
   const unmatched = data.lines.filter((l) => !(l.item_id && byId.get(l.item_id)));
+  // Lines with no catalog item or price never auto-approve. If the rest did, these now wait on their own for a manager.
+  const held = data.lines.filter((l) => !(l.item_id && byId.get(l.item_id)?.last_price != null));
+  const heldBack = autoApproved ? held : [];
   const total = data.lines.reduce((s, l) => s + l.qty * Number((l.item_id && byId.get(l.item_id)?.last_price) ?? 0), 0);
   after(async () => {
     if (autoApproved) await autoOrder(supabase, profile.property_id);
@@ -93,11 +96,14 @@ export async function createRequisition(input: z.infer<typeof requisitionSchema>
         }
       }
     }
-    if (!autoApproved) {
+    if (!autoApproved || heldBack.length) {
+      const waiting = autoApproved ? heldBack : data.lines;
       const { data: dept } = await supabase.from("departments").select("name").eq("id", data.department_id).single();
       await notifyRoles(supabase, ["manager", "admin"], user.id, `${dept?.name ?? "A department"} needs approval`, emailLayout(
-        `${profile.full_name ?? "Someone"} sent ${data.lines.length} item${data.lines.length === 1 ? "" : "s"} for approval`,
-        `<p style="margin:0 0 8px">${esc(dept?.name ?? "")} · estimated ${esc(fmt(total))}</p><ul style="margin:0;padding-left:18px">${data.lines.slice(0, 10).map((l) => `<li>${esc(String(l.qty))} × ${esc(l.description)}</li>`).join("")}</ul>`,
+        autoApproved
+          ? `${waiting.length} item${waiting.length === 1 ? "" : "s"} from ${profile.full_name ?? "someone"}'s request need${waiting.length === 1 ? "s" : ""} approval`
+          : `${profile.full_name ?? "Someone"} sent ${data.lines.length} item${data.lines.length === 1 ? "" : "s"} for approval`,
+        `<p style="margin:0 0 8px">${esc(dept?.name ?? "")}${autoApproved ? " · not in the catalog yet, so these wait for you. The rest was approved automatically." : ` · estimated ${esc(fmt(total))}`}</p><ul style="margin:0;padding-left:18px">${waiting.slice(0, 10).map((l) => `<li>${esc(String(l.qty))} × ${esc(l.description)}</li>`).join("")}</ul>`,
         { label: "Review and approve", url: `${siteUrl()}/approvals` },
       ));
     }
@@ -105,7 +111,7 @@ export async function createRequisition(input: z.infer<typeof requisitionSchema>
 
   revalidatePath("/approvals");
   revalidatePath("/purchasing");
-  return { ok: true as const, autoApproved: !!autoApproved };
+  return { ok: true as const, autoApproved: !!autoApproved, held: heldBack.length };
 }
 
 const fmt = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });

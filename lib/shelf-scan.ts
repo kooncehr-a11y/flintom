@@ -111,19 +111,23 @@ function instructions(known: Known[], knownAreTheList: boolean) {
   );
 }
 
-async function scanOnce(anthropic: Anthropic, content: Anthropic.ContentBlockParam[], known: Known[], knownAreTheList: boolean): Promise<ScanOut> {
+type Effort = "medium" | "high";
+async function scanOnce(anthropic: Anthropic, content: Anthropic.ContentBlockParam[], known: Known[], knownAreTheList: boolean, effort: Effort): Promise<ScanOut> {
   const base = {
     model: SCAN_MODEL,
-    messages: [{ role: "user" as const, content: [...content, { type: "text" as const, text: instructions(known, knownAreTheList) }] }],
+    // The instructions and product list are the same for every photo of this property, so they're cached:
+    // a second scan, or the next photo within a few minutes, pays a tenth of the price for them.
+    system: [{ type: "text" as const, text: instructions(known, knownAreTheList), cache_control: { type: "ephemeral" as const } }],
+    messages: [{ role: "user" as const, content: [...content, { type: "text" as const, text: "Map every shelf in these photos as described." }] }],
   };
   const format = { type: "json_schema" as const, schema: schema as unknown as Record<string, unknown> };
   let msg: Anthropic.Message;
   try {
     // Let it study the photo before it commits to an answer.
-    msg = await anthropic.messages.create({ ...base, max_tokens: 16000, thinking: { type: "adaptive", display: "omitted" }, output_config: { effort: "high", format } });
+    msg = await anthropic.messages.create({ ...base, max_tokens: effort === "high" ? 16000 : 12000, thinking: { type: "adaptive", display: "omitted" }, output_config: { effort, format } });
   } catch (e) {
     console.warn("scan: thinking request rejected, retrying without", e);
-    msg = await anthropic.messages.create({ ...base, max_tokens: 8000, output_config: { effort: "high", format } });
+    msg = await anthropic.messages.create({ ...base, max_tokens: 8000, output_config: { effort, format } });
   }
   const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("");
   if (!text) throw new Error(`no scan output (${msg.stop_reason})`);
@@ -330,7 +334,24 @@ function pairScans(a: Map<string, Tally>, b: Map<string, Tally>) {
 export type ScanLine = { label: string; brandSeen: boolean; index: number | null; present: number; missing: number; full: number; confident: boolean; shelves: number[]; evidence: string; measured: number | null; offBy: boolean; isStock: boolean };
 
 /**
- * Two scans side by side, then merged. A line is confident only when both scans saw the same count and the same gap.
+ * Whether one scan is shaky enough to pay for a second: the shelf ruler disagrees with the model's own count,
+ * empty space it couldn't assign to a product, or a spot it says is mostly empty (where a wrong call orders a lot).
+ * Returns the reason, or null when one scan is enough.
+ */
+function unsure(out: ScanOut, sizes: Map<string, number>): string | null {
+  if (out.photo_kind === "sheet") return null;
+  const shelves = out.shelves ?? [];
+  if (!shelves.length) return "nothing mapped";
+  const t = tally(out, sizes);
+  if ([...t.values()].some((x) => x.offBy && x.stockVotes > 0)) return "count and measurement disagree";
+  const orphanGaps = shelves.flatMap((sh) => sh.segments ?? []).filter((g) => g.kind === "gap" && (g.span ?? 0) >= 0.3 && g.owner_index == null && !g.owner_label);
+  if (orphanGaps.length) return "large empty space with no owner";
+  if ([...t.values()].some((x) => x.stockVotes > 0 && x.missing >= 6 && x.missing > x.present)) return "a spot looks mostly empty";
+  return null;
+}
+
+/**
+ * One scan, plus a second when the first is unsure; then merged. With two, a line is confident only when both saw the same count and gap.
  */
 export async function scanShelf(
   anthropic: Anthropic,
@@ -364,9 +385,25 @@ export async function scanShelf(
         ]
       : []),
   ];
-  const results = await Promise.allSettled([scanOnce(anthropic, content, known, knownAreTheList), scanOnce(anthropic, content, known, knownAreTheList)]);
+  // One scan first. A second, more careful scan runs only when the first looks unsure, which halves the cost of most photos.
+  const results: PromiseSettledResult<ScanOut>[] = [];
+  const first = await scanOnce(anthropic, content, known, knownAreTheList, "medium").then(
+    (value) => ({ status: "fulfilled" as const, value }),
+    (reason) => ({ status: "rejected" as const, reason }),
+  );
+  results.push(first);
+  const why = first.status === "rejected" ? "first scan failed" : unsure(first.value, sizes);
+  if (why) {
+    console.info(`shelf-scan: second scan because ${why}`);
+    results.push(
+      await scanOnce(anthropic, content, known, knownAreTheList, "high").then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason) => ({ status: "rejected" as const, reason }),
+      ),
+    );
+  }
   const ok = results.filter((r): r is PromiseFulfilledResult<ScanOut> => r.status === "fulfilled").map((r) => r.value);
-  if (!ok.length) throw (results[0] as PromiseRejectedResult).reason;
+  if (!ok.length) throw (results[results.length - 1] as PromiseRejectedResult).reason;
   // One compact line per scan in the server logs, so a bad read can be diagnosed afterwards.
   ok.forEach((o, i) =>
     console.info(
@@ -394,7 +431,8 @@ export async function scanShelf(
       present: Math.round(both.reduce((s, t) => s + t.present, 0) / both.length),
       // Disagreements: the middle of the two reads, rounded up so a shelf isn't left short.
       missing: Math.ceil(both.reduce((s, t) => s + t.missing, 0) / both.length),
-      confident: ok.length === 2 ? agree : false,
+      // Two scans: both must agree. One scan: it was judged sure enough to skip the second, so only its own ruler check counts.
+      confident: ok.length === 2 ? agree : !base.offBy,
       shelves: [...new Set(both.flatMap((t) => [...t.where]))].sort((p, q) => p - q),
       evidence: base.evidence[0] ?? "",
       full: 0,

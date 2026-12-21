@@ -1,12 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { ai } from "@/lib/ai";
 
 export const FAST_MODEL = "claude-haiku-5-5";
 export const STRONG_MODEL = "claude-sonnet-5-5";
 export type Media = "image/jpeg" | "image/png" | "image/webp";
 
 /** One image + instructions in, JSON matching `schema` out. */
-export async function readImageAsJson<T>(opts: { model: string; image: string; media_type: Media; prompt: string; schema: Record<string, unknown>; maxTokens?: number }): Promise<T> {
-  const anthropic = new Anthropic();
+export async function readImageAsJson<T>(opts: { kind?: string; model: string; image: string; media_type: Media; prompt: string; schema: Record<string, unknown>; maxTokens?: number }): Promise<T> {
+  const anthropic = ai(opts.kind ?? "receiving");
   const msg = await anthropic.messages.create({
     model: opts.model,
     max_tokens: opts.maxTokens ?? 3000,

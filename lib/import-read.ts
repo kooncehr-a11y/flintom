@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { ai } from "@/lib/ai";
 import { STRONG_MODEL, type Media } from "./claude-vision";
 
 export type ImportedItem = { name: string; unit: string; price: number | null };
@@ -42,7 +43,7 @@ const prompt =
 
 /** Read a supplier document (photo, PDF or exported CSV text) into vendor + products + prices. Nothing is saved here. */
 export async function readSupplierDoc(input: ImportInput): Promise<ImportedDoc> {
-  const anthropic = new Anthropic();
+  const anthropic = ai("import");
   const source =
     input.kind === "image"
       ? ({ type: "image", source: { type: "base64", media_type: input.media_type, data: input.data } } as const)

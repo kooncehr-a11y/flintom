@@ -177,7 +177,8 @@ function Requisition({ mode, departments, items, onShelfPhoto, initialFile, onUs
       });
       if ("error" in res && res.error) return setError(res.error);
       const auto = "autoApproved" in res && res.autoApproved;
-      toast(auto ? "Auto-approved · on the order sheet" : "Sent for approval");
+      const held = "held" in res ? res.held ?? 0 : 0;
+      toast(auto ? (held ? `Auto-approved · ${held} item${held === 1 ? "" : "s"} not in the catalog sent for approval` : "Auto-approved · on the order sheet") : "Sent for approval");
       setDone(auto ? "auto" : "pending");
       setLines([]);
       setPreview(null);
@@ -491,7 +492,8 @@ function Restock({ initialLocationId, hidePicker, locations, departments, initia
         });
         if ("error" in res && res.error) return setError(res.error);
         const auto = "autoApproved" in res && res.autoApproved;
-        toast(auto ? `Added ${addTotal} to the order sheet` : "Sent for approval");
+        const held = "held" in res ? res.held ?? 0 : 0;
+        toast(auto ? (held ? `Added to the order sheet · ${held} item${held === 1 ? "" : "s"} not in the catalog sent for approval` : `Added ${addTotal} to the order sheet`) : "Sent for approval");
         if (!location && spotName.trim()) {
           const saved = await saveSpotFromPhoto({
             name: spotName.trim(),

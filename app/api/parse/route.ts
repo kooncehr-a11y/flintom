@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { ai } from "@/lib/ai";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
   const angled = angle ? { image: angle, strips: angle_strips } : undefined;
   if (image.length * 0.75 > MAX_IMAGE_BYTES) return NextResponse.json({ error: "Photo is too large." }, { status: 413 });
 
-  const anthropic = new Anthropic();
+  const anthropic = ai(mode === "rec_sheet" ? "rec_sheet" : "restock");
   try {
     if (mode === "rec_sheet") return NextResponse.json(await readRecSheet(supabase, anthropic, image, media_type));
     if (!location_id) return NextResponse.json(await readOpenShelf(supabase, anthropic, image, media_type, strips, angled));

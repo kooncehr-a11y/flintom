@@ -40,7 +40,7 @@ function Bars({ rows, empty }: { rows: Bar[]; empty: string }) {
 }
 
 export default async function InsightsPage() {
-  const { supabase, profile } = await requireUser();
+  const { supabase, user, profile } = await requireUser();
   if (profile.role === "staff") redirect("/new");
 
   const now = new Date();
@@ -151,6 +151,23 @@ export default async function InsightsPage() {
     };
   });
   const canWatch = canPurchase(profile.role);
+
+  // What photo reading costs Flintom. Shown only to the app's owner (FLINTOM_OWNER_EMAILS), never to customers.
+  const owners = (process.env.FLINTOM_OWNER_EMAILS ?? "kooncehr@gmail.com").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const isOwner = !!user.email && owners.includes(user.email.toLowerCase());
+  const aiFrom = monthStart.toISOString();
+  const { data: usage } = isOwner
+    ? await supabase.from("ai_usage").select("kind, cost_usd, created_at").gte("created_at", aiFrom).limit(20000)
+    : { data: null };
+  const aiKinds: Record<string, string> = { restock: "Shelf photos", rec_sheet: "Rec sheets", receiving: "Packing slips and invoices", import: "Imports", sourcing: "Supplier and price searches", photo_test: "Photo tests" };
+  const aiByKind = new Map<string, { calls: number; cost: number }>();
+  for (const u of usage ?? []) {
+    const k = aiByKind.get(u.kind) ?? { calls: 0, cost: 0 };
+    k.calls++;
+    k.cost += Number(u.cost_usd);
+    aiByKind.set(u.kind, k);
+  }
+  const aiTotal = [...aiByKind.values()].reduce((s, k) => s + k.cost, 0);
   void reqIds;
 
   return (
@@ -253,6 +270,34 @@ export default async function InsightsPage() {
             </ul>
           )}
         </section>
+
+        {isOwner && (
+          <section className="card card-pad stack" aria-labelledby="aicost">
+            <div>
+              <h2 id="aicost">AI cost this month: {money(aiTotal)}</h2>
+              <p className="small muted">What Claude calls cost at list price. Only you see this. A photo can take more than one call.</p>
+            </div>
+            {aiByKind.size === 0 ? (
+              <p className="small muted">Nothing recorded yet. Costs are recorded from now on.</p>
+            ) : (
+              <div className="tbl-wrap">
+                <table className="t">
+                  <thead><tr><th scope="col" style={{ width: "46%" }}>What</th><th scope="col" className="num">Calls</th><th scope="col" className="num">Cost</th><th scope="col" className="num">Per call</th></tr></thead>
+                  <tbody>
+                    {[...aiByKind.entries()].sort((a, b) => b[1].cost - a[1].cost).map(([k, v]) => (
+                      <tr key={k}>
+                        <th scope="row">{aiKinds[k] ?? k}</th>
+                        <td className="num">{v.calls}</td>
+                        <td className="num">{money(v.cost)}</td>
+                        <td className="num">${(v.cost / v.calls).toFixed(3)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
 
         <section className="card card-pad stack" aria-labelledby="changes">
           <h2 id="changes">Recent price changes</h2>

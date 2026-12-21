@@ -1,6 +1,7 @@
 "use server";
 
 import Anthropic from "@anthropic-ai/sdk";
+import { ai } from "@/lib/ai";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser, canApprove } from "@/lib/supabase/server";
@@ -46,7 +47,7 @@ export async function runShelfTests() {
   const known = (catalog ?? []).map((c, n) => ({ n, name: c.name, unit: c.unit }));
   const { data: sizeRows } = await supabase.from("product_sizes").select("key, width_in").limit(2000);
   const sizes = new Map((sizeRows ?? []).map((r) => [r.key as string, Number(r.width_in)]));
-  const anthropic = new Anthropic();
+  const anthropic = ai("photo_test");
   const outcomes = await Promise.allSettled(
     (tests ?? []).map(async (t) => {
       const r = await scanShelf(anthropic, t.image, "image/jpeg", (t.strips as string[]) ?? [], known, false, undefined, sizes);
