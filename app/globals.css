@@ -382,3 +382,11 @@ code, kbd, .mono, .po-num { font-family: var(--mono); }
   .sticker { border: 1px dashed #999; border-radius: 0; padding: 0.2in; }
   .sticker-qr { max-width: 2.4in; }
 }
+
+/* Foldable card (Needs a supplier) */
+details.fold > summary { list-style: none; cursor: pointer; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold:not([open]) > summary { border-bottom: none; }
+.fold-chev { width: 10px; height: 10px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; margin-right: 6px; }
+details.fold[open] .fold-chev { transform: rotate(-135deg); }
+details.fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

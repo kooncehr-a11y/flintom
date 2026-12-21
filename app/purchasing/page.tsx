@@ -89,40 +89,44 @@ export default async function PurchasingPage() {
           <div className="stack" style={{ flex: "999 1 560px", minWidth: 0, gap: 16 }}>
             {planView.length > 0 && <VendorOrders groups={planView} savings={auto.savings} autoOn={auto.settings.on} paused={!!auto.settings.pausedUntil} canSend={buyer} />}
 
-            {unsourced.map((g) => (
-              <section key="none" className="card" aria-labelledby="v-none">
-                <div className="card-head">
-                  <div className="stack" style={{ gap: 2 }}>
-                    <h2 id="v-none">Needs a supplier</h2>
-                    <span className="small muted">Not in your catalog yet, so these aren't in any order above. Find options to compare suppliers and prices.</span>
-                  </div>
-                </div>
-                <ul className="lines">
-                  {combine(g.lines).map((r) => (
-                    <li key={r.ids.join(",")} style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
-                      <div className="stack" style={{ gap: 2 }}>
-                        <strong>{r.description}</strong>
-                        <span className="small muted">{r.qty} {r.unit ?? ""} · {r.fromLabel}</span>
-                      </div>
-                      {allowed ? (
-                        <FindOptions
-                          description={r.description}
-                          qty={r.qty}
-                          unit={r.unit}
-                          lineIds={r.ids}
-                          initial={(() => {
-                            const c = sourcedByKey.get(queryKey(r.description));
-                            return c ? { status: c.status, summary: c.summary ?? "", options: c.options ?? [], searched_at: c.searched_at } : null;
-                          })()}
-                        />
-                      ) : (
-                        <span className="small muted">Purchasing can look up suppliers for this item.</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+            {unsourced.map((g) => {
+              const lines = combine(g.lines);
+              return (
+                <details key="none" className="card fold" open={lines.length <= 3} aria-labelledby="v-none">
+                  <summary className="card-head">
+                    <div className="stack" style={{ gap: 2 }}>
+                      <h2 id="v-none">Needs a supplier <span className="muted" style={{ fontWeight: 500, marginLeft: 6 }}>({lines.length})</span></h2>
+                      <span className="small muted">Not in your catalog yet, so these aren't in any order above. Find options to compare suppliers and prices.</span>
+                    </div>
+                    <span className="fold-chev" aria-hidden="true" />
+                  </summary>
+                  <ul className="lines">
+                    {lines.map((r) => (
+                      <li key={r.ids.join(",")} style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
+                        <div className="stack" style={{ gap: 2 }}>
+                          <strong>{r.description}</strong>
+                          <span className="small muted">{r.qty} {r.unit ?? ""} · {r.fromLabel}</span>
+                        </div>
+                        {allowed ? (
+                          <FindOptions
+                            description={r.description}
+                            qty={r.qty}
+                            unit={r.unit}
+                            lineIds={r.ids}
+                            initial={(() => {
+                              const c = sourcedByKey.get(queryKey(r.description));
+                              return c ? { status: c.status, summary: c.summary ?? "", options: c.options ?? [], searched_at: c.searched_at } : null;
+                            })()}
+                          />
+                        ) : (
+                          <span className="small muted">Purchasing can look up suppliers for this item.</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              );
+            })}
             {!groups.length && (
               <EmptyState icon={<CartIcon size={24} />} title="Nothing to order yet">
                 Approved requests and restocks land here, grouped into one order per vendor.
