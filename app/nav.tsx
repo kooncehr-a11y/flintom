@@ -39,6 +39,15 @@ export async function Nav({ current, name, role, pendingCount, actions }: { curr
       ]
     : [];
 
+  // The computer layout shows each page's title once, in the top bar; the phone shows it in the page.
+  const titles: [string, string][] = [
+    ["/settings/automation", "Automation"], ["/settings/catalog", "Catalog"], ["/settings/import", "Import"], ["/settings/locations", "Restock spots"],
+    ["/settings/team", "Team"], ["/settings/tests", "Photo tests"], ["/settings", "Vendors"],
+    ["/dashboard", "Overview"], ["/new", "New request"], ["/my", "My requests"], ["/approvals", "Approvals"], ["/purchasing", "Purchasing"],
+    ["/receive", "Deliveries"], ["/insights", "Insights"], ["/search", "Search"],
+  ];
+  const title = titles.find(([h]) => isCurrent(h))?.[1] ?? (current.startsWith("/orders") ? "Order" : "");
+
   return (
     <>
       {/* Computer */}
@@ -97,8 +106,7 @@ export async function Nav({ current, name, role, pendingCount, actions }: { curr
       </aside>
       <div className="deskbar">
         <div className="crumbs">
-          {/* Pages carry their own heading, so the bar only names the page where there is none. */}
-          {current.startsWith("/search") ? <strong className="deskbar-title">Search</strong> : null}
+          {title ? <h1 className="deskbar-title">{title}</h1> : <span>{propertyName}</span>}
         </div>
         {autoOn && (
           <Link href="/settings/automation" className="pill pill-accent" title="New requests within the limits are approved without a manager">

@@ -72,6 +72,7 @@ strong { font-weight: 600; }
     display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 15; margin-left: var(--side-w);
     height: 56px; padding: 0 32px; background: rgba(245, 246, 248, .86); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
   }
+  .page-title { display: none; }
   body:has(.sidebar) .shell { margin-left: var(--side-w); max-width: 1280px; padding: 24px 32px 64px; }
 }
 .workspace { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; margin-bottom: 10px; }
@@ -300,7 +301,7 @@ table.t .num { text-align: right; white-space: nowrap; }
 .side-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(76, 195, 138, .25); background: var(--card); }
 .side-search input { border: 0; background: transparent; box-shadow: none; min-height: 0; padding: 0; font-size: 13.5px; }
 .side-search input:focus { box-shadow: none; }
-.deskbar-title { font-family: var(--serif); font-size: 17px; color: var(--ink); font-weight: 400; }
+.deskbar-title { font-family: var(--serif); font-size: 26px; color: var(--ink); font-weight: 400; letter-spacing: -.012em; line-height: 1; margin: 0; }
 
 /* Dashboard */
 .range { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; gap: 2px; padding: 3px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); }

@@ -13,7 +13,7 @@ export async function settingsFrame(current: string, title: string, opts: { admi
       <Nav current={current} name={ctx.profile.full_name ?? "You"} role={ctx.profile.role} pendingCount={count ?? 0} />
       <main className="shell narrow">
         <div className="page-head">
-          <h1>{title}</h1>
+          <h1 className="page-title">{title}</h1>
         </div>
         <SettingsTabs current={current} role={ctx.profile.role} />
         {children}

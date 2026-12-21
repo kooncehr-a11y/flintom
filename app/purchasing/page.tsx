@@ -73,7 +73,7 @@ export default async function PurchasingPage() {
       <main className="shell">
         <div className="row between wrap" style={{ alignItems: "flex-end" }}>
           <div className="stack" style={{ gap: 4 }}>
-            <h1>Purchasing</h1>
+            <h1 className="page-title">Purchasing</h1>
             <p className="muted small">
               {planView.length || unsourcedCount
                 ? `${planView.length} order${planView.length === 1 ? "" : "s"} ready${planView.length ? ` · est. ${money(planTotal)}` : ""}${unsourcedCount ? ` · ${unsourcedCount} item${unsourcedCount === 1 ? "" : "s"} need a supplier` : ""}`

@@ -22,7 +22,7 @@ export default async function SettingsPage() {
       <main className="shell narrow">
         <div className="page-head">
           <span className="eyebrow">Settings</span>
-          <h1>Vendors</h1>
+          <h1 className="page-title">Vendors</h1>
         </div>
         <SettingsTabs current="/settings" role={profile.role} />
 

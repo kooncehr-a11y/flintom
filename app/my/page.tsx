@@ -31,7 +31,7 @@ export default async function MyRequests() {
       <Nav current="/my" name={profile.full_name ?? "You"} role={profile.role} pendingCount={count ?? 0} />
       <main className="shell narrow">
         <div className="page-head">
-          <h1>My requests</h1>
+          <h1 className="page-title">My requests</h1>
           <p className="muted">What you've sent, and where each one is.</p>
         </div>
         {!reqs?.length ? (

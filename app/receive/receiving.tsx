@@ -193,7 +193,7 @@ export function Receiving({ orders: initial }: { orders: OpenOrder[] }) {
   return (
     <div className="stack" style={{ gap: 16 }}>
       <div className="page-head">
-        <h1>Deliveries</h1>
+        <h1 className="page-title">Deliveries</h1>
         <p className="small muted">{orders.length ? "Snap the packing slip and the app finds the order and counts what came. Or tap an order." : "Nothing is waiting for delivery."}</p>
       </div>
 
