@@ -1,4 +1,4 @@
-import { emailConfigured, emailLayout, esc, sendEmail } from "@/lib/email";
+import { emailConfigured, emailLayout, esc, sendEmail, testEmailTo } from "@/lib/email";
 import { renderPoPdf } from "@/lib/po-pdf";
 import { poDataFor } from "@/lib/po-data";
 
@@ -8,7 +8,10 @@ const fmt = (n: number) => n.toLocaleString("en-US", { style: "currency", curren
 export type Supa = any;
 
 /** Make a PO for these approved lines (at the given prices) and email it as a PDF when email is set up. */
-export async function placePo(supabase: Supa, opts: { vendor: { id: string; name: string; email: string | null }; lineIds: string[]; prices?: Record<string, number>; email: boolean; sendTo: string | null; replyTo?: string; senderName: string; propertyId: string; auto?: boolean; serviceProperty?: string }) {
+export async function placePo(supabase: Supa, rawOpts: { vendor: { id: string; name: string; email: string | null }; lineIds: string[]; prices?: Record<string, number>; email: boolean; sendTo: string | null; replyTo?: string; senderName: string; propertyId: string; auto?: boolean; serviceProperty?: string }) {
+  // Test mode: with EMAIL_TEST_TO set, every order email goes to that address instead of the vendor (and is sent even if the vendor has no email).
+  const testTo = testEmailTo();
+  const opts = testTo ? { ...rawOpts, email: true, sendTo: testTo } : rawOpts;
   const { data: rows, error } = await supabase.rpc("create_po_auto", {
     p_vendor_id: opts.vendor.id, p_line_ids: opts.lineIds, p_sent_to: opts.email ? opts.sendTo : null, p_prices: opts.prices ?? {},
     p_auto: !!opts.auto, p_property_id: opts.serviceProperty ?? null,
@@ -29,7 +32,7 @@ export async function placePo(supabase: Supa, opts: { vendor: { id: string; name
       const res = await sendEmail({
         to: opts.sendTo!,
         replyTo: opts.replyTo,
-        subject: `Purchase order #${po.po_number} from ${property?.name ?? "us"}`,
+        subject: `${testTo ? `[TEST, would go to ${rawOpts.vendor.email ?? rawOpts.vendor.name}] ` : ""}Purchase order #${po.po_number} from ${property?.name ?? "us"}`,
         html: emailLayout(`Purchase order #${po.po_number}`, `<p style="margin:0">Hi ${esc(opts.vendor.name)}, please find our purchase order attached (${opts.lineIds.length} item${opts.lineIds.length === 1 ? "" : "s"}, estimated ${esc(fmt(Number(totalRow?.total ?? 0)))}). Reply to this email to confirm pricing and delivery.</p>`),
         attachments: [{ filename: `PO-${po.po_number}.pdf`, content: pdf }],
       });

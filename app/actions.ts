@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { emailConfigured, emailLayout, esc, sendEmail, siteUrl } from "@/lib/email";
+import { emailConfigured, emailLayout, esc, sendEmail, siteUrl, testEmailTo } from "@/lib/email";
 import { renderPoPdf } from "@/lib/po-pdf";
 import { poDataFor } from "@/lib/po-data";
 import { sourceItem } from "@/lib/sourcing";
@@ -236,7 +236,7 @@ export async function sendPo(input: z.infer<typeof poSchema>) {
   if (!vendor) return { error: "Vendor not found." };
   if (toEmail && toEmail !== vendor.email) await supabase.from("vendors").update({ email: toEmail }).eq("id", vendor.id);
   const sendTo = toEmail ?? vendor.email;
-  if (email && !sendTo) return { error: "Add the vendor's email first." };
+  if (email && !sendTo && !testEmailTo()) return { error: "Add the vendor's email first." };
 
   const res = await placePo(supabase, { vendor, lineIds: line_ids, prices, email, sendTo, replyTo: user.email ?? undefined, senderName: profile.full_name ?? "Purchasing", propertyId: profile.property_id });
   revalidatePath("/purchasing");

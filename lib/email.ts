@@ -1,6 +1,9 @@
 /** Email through Resend's HTTP API. Without RESEND_API_KEY it does nothing and reports that. */
 export type Attachment = { filename: string; content: Buffer };
 
+/** When set (EMAIL_TEST_TO), order emails go here instead of to vendors. Remove it to go live. */
+export const testEmailTo = () => process.env.EMAIL_TEST_TO?.trim() || null;
+
 export const emailConfigured = () => !!process.env.RESEND_API_KEY;
 
 export async function sendEmail(opts: { to: string | string[]; subject: string; html: string; replyTo?: string; attachments?: Attachment[] }) {

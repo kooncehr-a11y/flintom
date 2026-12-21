@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { settingsFrame } from "../shell";
 import { canApprove, canPurchase } from "@/lib/supabase/server";
-import { emailConfigured } from "@/lib/email";
+import { emailConfigured, testEmailTo } from "@/lib/email";
 import { autoPurchaseStatus } from "@/lib/auto-purchase";
 import { untilLabel } from "../../nav";
 import { buildCardState } from "../../purchasing/auto-state";
@@ -109,6 +109,9 @@ export default async function AutomationPage() {
           <p className="small">On. Vendors get POs by email, managers hear when something needs approval, and requesters hear back.</p>
         ) : (
           <p className="small muted">Off, so auto-purchasing creates orders but can't email them. Add a <strong>RESEND_API_KEY</strong> and an <strong>EMAIL_FROM</strong> address on a verified domain in Vercel to turn it on.</p>
+        )}
+        {emailReady && testEmailTo() && (
+          <p className="small warn" role="status">Test mode: every order email goes to {testEmailTo()} instead of the vendor. Remove <strong>EMAIL_TEST_TO</strong> in Vercel to send to vendors.</p>
         )}
       </section>
     </Frame>
