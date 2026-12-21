@@ -6,6 +6,7 @@ export function SettingsTabs({ current, role }: { current: string; role: Role })
     { href: "/settings", label: "Vendors" },
     { href: "/settings/automation", label: "Automation" },
     { href: "/settings/catalog", label: "Catalog" },
+    { href: "/settings/import", label: "Import" },
     { href: "/settings/locations", label: "Restock spots" },
     { href: "/settings/tests", label: "Photo tests" },
     ...(role === "admin" ? [{ href: "/settings/team", label: "Team" }] : []),

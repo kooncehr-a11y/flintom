@@ -10,6 +10,7 @@ import { sourceItem } from "@/lib/sourcing";
 import { placePo, type Supa } from "@/lib/place-po";
 import { runAutoPurchasing } from "@/lib/auto-purchase";
 import { applyAutoPars } from "@/lib/forecast-data";
+import { normName } from "@/lib/item-match";
 import { z } from "zod";
 import { canApprove, canPurchase, createClient, requireUser } from "@/lib/supabase/server";
 
@@ -763,4 +764,109 @@ export async function setFullPhoto(input: { location_id: string; image: string }
   if (error) return { error: "Couldn't save the full photo." };
   revalidatePath("/new");
   return { ok: true as const };
+}
+
+
+const importSchema = z.object({
+  docs: z.array(z.object({
+    kind: z.enum(["order_guide", "invoice", "other"]),
+    vendor: z.object({ id: z.string().uuid().nullable(), name: z.string().trim().min(1).max(120).nullable() }),
+    items: z.array(z.object({
+      name: z.string().trim().min(1).max(200),
+      unit: z.string().trim().min(1).max(40),
+      price: z.number().min(0).max(100000).nullable(),
+    })).min(1).max(500),
+  })).min(1).max(12),
+});
+
+/**
+ * Add what was read from order guides and invoices. New products are added to the catalog under that vendor.
+ * A product already in the catalog under the same vendor gets its price updated; under a different vendor its usual
+ * vendor stays and this vendor's price is recorded for comparison, which is what lets purchasing pick the cheaper one.
+ */
+export async function importCatalog(input: z.infer<typeof importSchema>) {
+  const parsed = importSchema.safeParse(input);
+  if (!parsed.success) return { error: "Check the items: each needs a name and unit, and prices are dollar amounts." };
+  const { supabase, profile } = await requireUser();
+  if (!(canApprove(profile.role) || canPurchase(profile.role))) return { error: "Only managers and purchasing can edit the catalog." };
+
+  const [{ data: vendors }, { data: existing }] = await Promise.all([
+    supabase.from("vendors").select("id, name"),
+    supabase.from("items").select("id, name, vendor_id, last_price"),
+  ]);
+  const vendorList = [...(vendors ?? [])];
+  const byName = new Map(vendorList.map((v) => [normName(v.name), v]));
+  const itemByKey = new Map((existing ?? []).map((i) => [normName(i.name), { ...i, last_price: i.last_price == null ? null : Number(i.last_price) }]));
+
+  let vendorsCreated = 0, created = 0, updated = 0, compared = 0, unchanged = 0;
+  const newItems: { property_id: string; name: string; unit: string; vendor_id: string | null; last_price: number | null }[] = [];
+  const priceRows: { property_id: string; item_id?: string; key?: string; price: number; source: string; seller: string | null }[] = [];
+
+  for (const doc of parsed.data.docs) {
+    let vendor: { id: string; name: string } | null = null;
+    if (doc.vendor.id) {
+      vendor = vendorList.find((v) => v.id === doc.vendor.id) ?? null;
+      if (!vendor) return { error: "One of the vendors you picked isn't available. Refresh and try again." };
+    } else if (doc.vendor.name) {
+      vendor = byName.get(normName(doc.vendor.name)) ?? null;
+      if (!vendor) {
+        if (!canPurchase(profile.role)) return { error: `Only purchasing can add a new vendor (${doc.vendor.name}). Ask them to add it, or pick an existing vendor.` };
+        const { data: made, error } = await supabase.from("vendors").insert({ property_id: profile.property_id, name: doc.vendor.name }).select("id, name").single();
+        if (error || !made) return { error: `Couldn't add the vendor ${doc.vendor.name}.` };
+        vendor = made;
+        vendorList.push(made);
+        byName.set(normName(made.name), made);
+        vendorsCreated++;
+      }
+    }
+    const source = doc.kind === "invoice" ? "invoice" : "manual";
+    for (const it of doc.items) {
+      const key = normName(it.name);
+      if (!key) continue;
+      const found = itemByKey.get(key);
+      if (!found) {
+        newItems.push({ property_id: profile.property_id, name: it.name, unit: it.unit, vendor_id: vendor?.id ?? null, last_price: it.price });
+        itemByKey.set(key, { id: "", name: it.name, vendor_id: vendor?.id ?? null, last_price: it.price });
+        if (it.price != null) priceRows.push({ property_id: profile.property_id, key, price: it.price, source, seller: vendor?.name ?? null });
+        created++;
+        continue;
+      }
+      const sameVendor = !vendor || !found.vendor_id || found.vendor_id === vendor.id;
+      if (!sameVendor) {
+        if (it.price != null) { priceRows.push({ property_id: profile.property_id, item_id: found.id || undefined, key, price: it.price, source, seller: vendor!.name }); compared++; } else unchanged++;
+        continue;
+      }
+      const fields: { last_price?: number; vendor_id?: string } = {};
+      if (it.price != null && found.last_price !== it.price) fields.last_price = it.price;
+      if (vendor && !found.vendor_id) fields.vendor_id = vendor.id;
+      if (!Object.keys(fields).length) { unchanged++; continue; }
+      if (found.id) {
+        const { error } = await supabase.from("items").update(fields).eq("id", found.id);
+        if (error) return { error: `Couldn't update ${it.name}. Nothing after it was saved.` };
+      } else {
+        // Added earlier in this same import: fold the change into the pending insert.
+        const pending = newItems.find((n) => normName(n.name) === key);
+        if (pending) Object.assign(pending, fields.last_price != null ? { last_price: fields.last_price } : {}, fields.vendor_id ? { vendor_id: fields.vendor_id } : {});
+      }
+      if (fields.last_price != null) priceRows.push({ property_id: profile.property_id, item_id: found.id || undefined, key, price: fields.last_price, source, seller: vendor?.name ?? null });
+      Object.assign(found, fields);
+      updated++;
+    }
+  }
+
+  const idByKey = new Map<string, string>();
+  if (newItems.length) {
+    const { data: made, error } = await supabase.from("items").insert(newItems).select("id, name");
+    if (error) return { error: error.code === "23505" ? "Some of these items already exist under a slightly different spelling. Refresh and try again." : "Couldn't add the items." };
+    for (const m of made ?? []) idByKey.set(normName(m.name), m.id);
+  }
+  const rows = priceRows
+    .map((r) => ({ property_id: r.property_id, item_id: r.item_id ?? idByKey.get(r.key!) ?? itemByKey.get(r.key!)?.id, price: r.price, source: r.source, seller: r.seller }))
+    .filter((r): r is typeof r & { item_id: string } => !!r.item_id);
+  if (rows.length) await supabase.from("item_prices").insert(rows);
+
+  revalidatePath("/settings/catalog");
+  revalidatePath("/settings");
+  revalidatePath("/purchasing");
+  return { ok: true as const, vendorsCreated, created, updated, compared, unchanged };
 }
