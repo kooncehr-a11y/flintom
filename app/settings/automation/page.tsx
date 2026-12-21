@@ -65,6 +65,10 @@ export default async function AutomationPage({ searchParams }: { searchParams: P
         </ul>
       </section>
 
+      <h2 className="section-title">Ordering</h2>
+      {buyer ? <AutoPurchasing state={buildCardState(auto, emailReady, now)} startOpen={turn_on === "1"} /> : <p className="small muted">Purchasing and managers control auto-purchasing.</p>}
+      <p className="small muted">Each vendor's order days, cutoff time and email are set in <Link href="/settings">Vendors</Link>. Hold or skip one vendor from <Link href="/purchasing">Purchasing</Link>.</p>
+
       <h2 className="section-title">Restock spots</h2>
       <section className="card card-pad stack" style={{ gap: 8 }}>
         <p className="small">
@@ -74,10 +78,6 @@ export default async function AutomationPage({ searchParams }: { searchParams: P
         <p className="small muted">These are set one spot at a time, since a walk-in and a dry-storage shelf don't behave alike.</p>
         <div><Link className="btn btn-sm" href="/settings/locations">Open restock spots</Link></div>
       </section>
-
-      <h2 className="section-title">Ordering</h2>
-      {buyer ? <AutoPurchasing state={buildCardState(auto, emailReady, now)} startOpen={turn_on === "1"} /> : <p className="small muted">Purchasing and managers control auto-purchasing.</p>}
-      <p className="small muted">Each vendor's order days, cutoff time and email are set in <Link href="/settings">Vendors</Link>. Hold or skip one vendor from <Link href="/purchasing">Purchasing</Link>.</p>
 
       <h2 className="section-title">What happened automatically</h2>
       <section className="card" aria-labelledby="log-title">

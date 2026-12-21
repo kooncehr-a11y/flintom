@@ -7,7 +7,7 @@ import { queryKey, type SourcingResult } from "@/lib/sourcing";
 import { combine, loadOrderSheet, orderDaysLabel } from "./data";
 import { FindOptions } from "./find-options";
 import { VendorOrders } from "./vendor-orders";
-import { AutoStrip } from "./auto-strip";
+import { AutoPurchasing } from "../settings/automation/auto-purchasing";
 import { buildCardState } from "./auto-state";
 import { autoPurchaseStatus, runAutoPurchasing } from "@/lib/auto-purchase";
 import { whenLabel } from "@/lib/auto-schedule";
@@ -83,7 +83,7 @@ export default async function PurchasingPage() {
           {groups.length > 0 && <a className="btn" href="/purchasing/export"><DownloadIcon size={18} />Download sheet</a>}
         </div>
 
-        {buyer && <AutoStrip state={buildCardState(auto, emailReady, now)} canChange={buyer} />}
+        {buyer && <AutoPurchasing state={buildCardState(auto, emailReady, now)} />}
 
         <div className="row wrap" style={{ alignItems: "flex-start", gap: 20 }}>
           <div className="stack" style={{ flex: "999 1 560px", minWidth: 0, gap: 16 }}>

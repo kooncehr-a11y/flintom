@@ -5,6 +5,7 @@ import { InboxIcon } from "../icons";
 import { canApprove, requireUser } from "@/lib/supabase/server";
 import type { PendingReq } from "./approval-card";
 import { ApprovalList } from "./approval-list";
+import { AutoApprove } from "../settings/automation/auto-approve";
 
 export default async function ApprovalsPage() {
   const { supabase, profile } = await requireUser();
@@ -95,15 +96,7 @@ export default async function ApprovalsPage() {
         <div className="page-head">
                     <h1>{reqs.length ? `${reqs.length} waiting on you` : "You're all caught up"}</h1>
         </div>
-        {canApprove(profile.role) && (
-          <div className={`auto-strip${autoState.on ? " is-on" : ""}`}>
-            <div className="row wrap" style={{ gap: 8 }}>
-              <span className={`pill ${autoState.on ? "pill-good" : ""}`}>{autoState.on ? `Auto-approve on${autoState.untilLabel ? ` until ${autoState.untilLabel}` : ""}` : "Auto-approve off"}</span>
-              <span className="small muted">{autoState.on ? "Requests within your limits are approved without waiting." : "Every request waits for a manager."}</span>
-            </div>
-            <Link className="btn btn-sm" href="/settings/automation">{autoState.on ? "Change or turn off" : "Turn on"}</Link>
-          </div>
-        )}
+        {canApprove(profile.role) && <AutoApprove state={autoState} waiting={reqs.length} />}
         {!canApprove(profile.role) && <p className="muted">You can see requests here. Managers approve them.</p>}
         {reqs.length === 0 && (
           <EmptyState icon={<InboxIcon size={24} />} title="Nothing to approve">
