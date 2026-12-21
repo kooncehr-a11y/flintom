@@ -3,7 +3,8 @@ import type { Role } from "@/lib/supabase/server";
 
 export function SettingsTabs({ current, role }: { current: string; role: Role }) {
   const tabs = [
-    { href: "/settings", label: "Rules & vendors" },
+    { href: "/settings", label: "Vendors" },
+    { href: "/settings/automation", label: "Automation" },
     { href: "/settings/catalog", label: "Catalog" },
     { href: "/settings/locations", label: "Restock spots" },
     { href: "/settings/tests", label: "Photo tests" },

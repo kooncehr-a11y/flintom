@@ -356,3 +356,10 @@ code, kbd, .mono, .po-num { font-family: var(--mono); }
 @media (max-width: 720px) { .greeting h1 { font-size: 27px; } }
 .choice { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
 .choice legend { color: var(--ink-2); font-weight: 500; margin-bottom: 8px; padding: 0; }
+
+/* Compact automation status lines (Purchasing, Approvals) and Automation page sections */
+.auto-strip { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; margin: 0 0 16px; background: var(--surface, #fff); border: 1px solid var(--line); border-radius: 10px; }
+.auto-strip.is-on { border-color: color-mix(in srgb, var(--good) 35%, var(--line)); }
+.section-title { font-family: var(--font-serif, inherit); font-size: 20px; font-weight: 500; margin: 22px 0 -4px; }
+.h3 { font-size: 15px; font-weight: 600; margin: 0; }
+.log li { padding-top: 10px; padding-bottom: 10px; }

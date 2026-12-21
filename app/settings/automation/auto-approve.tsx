@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { setAutoApprove } from "../actions";
-import { useToast } from "../toast";
+import { setAutoApprove } from "../../actions";
+import { useToast } from "../../toast";
 
 type State = { on: boolean; untilLabel: string | null; max: number | null; guard: boolean; byName: string | null };
 

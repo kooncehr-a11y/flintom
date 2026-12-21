@@ -104,12 +104,12 @@ export async function Nav({ current, name, role, pendingCount, actions }: { curr
           {title ? <strong className="deskbar-title">{title}</strong> : <span>{propertyName}</span>}
         </div>
         {autoOn && (
-          <Link href="/approvals" className="pill pill-accent" title="New requests within the limits are approved without a manager">
+          <Link href="/settings/automation" className="pill pill-accent" title="New requests within the limits are approved without a manager">
             Auto-approve on{autoUntil ? ` until ${autoUntil}` : ""}
           </Link>
         )}
         {office && property?.auto_order_send && (
-          <Link href="/purchasing" className={`pill ${property.auto_purchase_paused_until && new Date(property.auto_purchase_paused_until) > new Date() ? "pill-warn" : "pill-good"}`}>
+          <Link href="/settings/automation" className={`pill ${property.auto_purchase_paused_until && new Date(property.auto_purchase_paused_until) > new Date() ? "pill-warn" : "pill-good"}`}>
             {property.auto_purchase_paused_until && new Date(property.auto_purchase_paused_until) > new Date() ? `Auto-purchasing paused until ${untilLabel(property.auto_purchase_paused_until)}` : "Auto-purchasing on"}
           </Link>
         )}

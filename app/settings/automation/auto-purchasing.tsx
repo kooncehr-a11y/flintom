@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { pauseAutoPurchasing, setAutoPurchasing } from "../actions";
-import { useToast } from "../toast";
+import { pauseAutoPurchasing, setAutoPurchasing } from "../../actions";
+import { useToast } from "../../toast";
 
 export type AutoCardState = {
   on: boolean;
