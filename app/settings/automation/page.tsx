@@ -10,7 +10,8 @@ import { AutoApprove } from "./auto-approve";
 import { AutoPurchasing } from "./auto-purchasing";
 import { loadActivity } from "./activity";
 
-export default async function AutomationPage() {
+export default async function AutomationPage({ searchParams }: { searchParams: Promise<{ turn_on?: string }> }) {
+  const { turn_on } = await searchParams;
   const { supabase, profile, Frame } = await settingsFrame("/settings/automation", "Automation");
   const now = new Date();
   const [{ data: prop }, { data: departments }, { data: spots }, { count: waiting }, auto, activity] = await Promise.all([
@@ -75,7 +76,7 @@ export default async function AutomationPage() {
       </section>
 
       <h2 className="section-title">Ordering</h2>
-      {buyer ? <AutoPurchasing state={buildCardState(auto, emailReady, now)} /> : <p className="small muted">Purchasing and managers control auto-purchasing.</p>}
+      {buyer ? <AutoPurchasing state={buildCardState(auto, emailReady, now)} startOpen={turn_on === "1"} /> : <p className="small muted">Purchasing and managers control auto-purchasing.</p>}
       <p className="small muted">Each vendor's order days, cutoff time and email are set in <Link href="/settings">Vendors</Link>. Hold or skip one vendor from <Link href="/purchasing">Purchasing</Link>.</p>
 
       <h2 className="section-title">What happened automatically</h2>

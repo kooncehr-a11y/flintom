@@ -40,7 +40,7 @@ export function AutoStrip({ state, canChange }: { state: AutoCardState; canChang
       <div className="row wrap" style={{ gap: 6 }}>
         {canChange && state.on && !paused && <button className="btn btn-sm" onClick={() => pause(24)} disabled={pending}>Pause 1 day</button>}
         {canChange && state.on && paused && <button className="btn btn-sm" onClick={() => pause(null)} disabled={pending}>Resume now</button>}
-        <Link className="btn btn-sm btn-ghost" href="/settings/automation">{state.on ? "Change rules" : "Turn on"}</Link>
+        <Link className="btn btn-sm btn-ghost" href={state.on ? "/settings/automation" : "/settings/automation?turn_on=1"}>{state.on ? "Change rules" : "Turn on"}</Link>
       </div>
       {error && <p className="small error-text" role="alert" style={{ flexBasis: "100%" }}>{error}</p>}
     </div>

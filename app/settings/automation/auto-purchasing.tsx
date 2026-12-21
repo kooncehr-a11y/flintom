@@ -24,8 +24,8 @@ const PAUSES = [
 ];
 
 /** The switch for auto-purchasing: timing, spend limits, pause and off. Managers and purchasing both use it. */
-export function AutoPurchasing({ state }: { state: AutoCardState }) {
-  const [editing, setEditing] = useState(false);
+export function AutoPurchasing({ state, startOpen = false }: { state: AutoCardState; startOpen?: boolean }) {
+  const [editing, setEditing] = useState(startOpen && !state.on);
   const [timing, setTiming] = useState(state.timing);
   // Limits start filled in when it's first turned on: a safeguard is easier to loosen than to remember.
   const [poCap, setPoCap] = useState(state.poCap != null ? String(state.poCap) : state.on ? "" : "1000");
