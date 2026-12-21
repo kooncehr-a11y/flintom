@@ -59,7 +59,7 @@ export default function LoginPage() {
         <Wordmark height={40} />
       </div>
       <form className="card card-pad stack" onSubmit={submit} style={{ gap: 14 }}>
-        <div className="stack" style={{ gap: 4, textAlign: "center", marginBottom: 4 }}>
+        <div className="stack" style={{ gap: 4, textAlign: "center", marginBottom: 6, paddingTop: 10 }}>
           <h1>{mode === "in" ? "Sign in" : "Create an account"}</h1>
           <p className="muted small">Rec sheets and restock photos to approved vendor orders.</p>
         </div>
