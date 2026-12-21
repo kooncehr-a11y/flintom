@@ -1,4 +1,4 @@
-import { emailConfigured } from "@/lib/email";
+import { emailConfigured, testEmailTo } from "@/lib/email";
 import { buildOrderPlan, type PlanGroup } from "@/lib/order-plan";
 import { placePo, type Supa } from "@/lib/place-po";
 import { scheduleVendor, startOfLocalDay, type AutoSettings, type Timing, type VendorAuto, type VendorSchedule } from "@/lib/auto-schedule";
@@ -46,7 +46,7 @@ export async function autoPurchaseStatus(supabase: Supa, propertyId: string, now
       cutoff: (v?.order_cutoff ?? "10:00").slice(0, 5),
       hold: !!v?.auto_hold,
       skipUntil: v?.auto_skip_until && new Date(v.auto_skip_until) > now ? new Date(v.auto_skip_until) : null,
-      email: v?.email ?? g.email,
+      email: testEmailTo() ?? v?.email ?? g.email,
     };
     const lines = g.lines.map((l) => ({ id: l.id, approvedAt: l.approvedAt ? new Date(l.approvedAt) : now, amount: l.qty * (l.price ?? 0) }));
     return { ...g, auto, schedule: scheduleVendor(lines, auto, settings, now, spentToday) };
