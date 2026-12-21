@@ -118,7 +118,7 @@ export async function searchSupplierOptions(description: string, qty: number, un
       }))
       .sort((a, b) => a.unit_price - b.unit_price);
 
-    return { summary: String(out.search_summary ?? "").slice(0, 400), options, searched_at: new Date().toISOString() };
+    return { summary: tidySummary(String(out.search_summary ?? "")), options, searched_at: new Date().toISOString() };
 }
 
 export const queryKey = (description: string) => description.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 200);
@@ -175,4 +175,13 @@ export async function sourceItem(
     await supabase.from("sourcing_results").update({ status: "failed" }).eq("query_key", key);
     throw e;
   }
+}
+
+/** Keep the search note short without cutting a sentence in half. */
+function tidySummary(text: string): string {
+  const t = text.trim();
+  if (t.length <= 400) return t;
+  const cut = t.slice(0, 400);
+  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+  return end > 120 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" ")) + "…";
 }
