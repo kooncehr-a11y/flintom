@@ -69,6 +69,18 @@ export default async function AutomationPage({ searchParams }: { searchParams: P
       {buyer ? <AutoPurchasing state={buildCardState(auto, emailReady, now)} startOpen={turn_on === "1"} /> : <p className="small muted">Purchasing and managers control auto-purchasing.</p>}
       <p className="small muted">Each vendor's order days, cutoff time and email are set in <Link href="/settings">Vendors</Link>. Hold or skip one vendor from <Link href="/purchasing">Purchasing</Link>.</p>
 
+      <section className="card card-pad stack" aria-labelledby="notify">
+        <h3 id="notify" className="h3">Email</h3>
+        {emailReady ? (
+          <p className="small">On. Vendors get POs by email, managers hear when something needs approval, and requesters hear back.</p>
+        ) : (
+          <p className="small muted">Off, so auto-purchasing creates orders but can't email them. Add a <strong>RESEND_API_KEY</strong> and an <strong>EMAIL_FROM</strong> address on a verified domain in Vercel to turn it on.</p>
+        )}
+        {emailReady && testEmailTo() && (
+          <p className="small warn" role="status">Test mode: every order email goes to {testEmailTo()} instead of the vendor. Remove <strong>EMAIL_TEST_TO</strong> in Vercel to send to vendors.</p>
+        )}
+      </section>
+
       <h2 className="section-title">Restock spots</h2>
       <section className="card card-pad stack" style={{ gap: 8 }}>
         <p className="small">
@@ -101,18 +113,6 @@ export default async function AutomationPage({ searchParams }: { searchParams: P
               </li>
             ))}
           </ul>
-        )}
-      </section>
-
-      <section className="card card-pad stack" aria-labelledby="notify">
-        <h3 id="notify" className="h3">Email</h3>
-        {emailReady ? (
-          <p className="small">On. Vendors get POs by email, managers hear when something needs approval, and requesters hear back.</p>
-        ) : (
-          <p className="small muted">Off, so auto-purchasing creates orders but can't email them. Add a <strong>RESEND_API_KEY</strong> and an <strong>EMAIL_FROM</strong> address on a verified domain in Vercel to turn it on.</p>
-        )}
-        {emailReady && testEmailTo() && (
-          <p className="small warn" role="status">Test mode: every order email goes to {testEmailTo()} instead of the vendor. Remove <strong>EMAIL_TEST_TO</strong> in Vercel to send to vendors.</p>
         )}
       </section>
     </Frame>

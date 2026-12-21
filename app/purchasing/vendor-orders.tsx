@@ -80,7 +80,8 @@ export function VendorOrders({ groups, savings, autoOn, paused, canSend }: {
     if (g.hold) return <span className="pill pill-warn">On hold</span>;
     if (g.blocked) return <span className="pill pill-warn" title={g.blocked}>Waiting: {g.blocked.toLowerCase()}</span>;
     if (paused) return <span className="pill">Paused · then {g.sendLabel}</span>;
-    if (g.sendLabel) return <span className="pill pill-good">{g.sendLabel === "now" ? "Sending now" : `Sends ${g.sendLabel}`}{g.skipped ? " (skipped one)" : ""}</span>;
+    if (g.sendLabel && g.skipped) return <span className="pill" title="You skipped the next send. Undo skip to send on the normal schedule.">Skipped. Now sends {g.sendLabel}</span>;
+    if (g.sendLabel) return <span className="pill pill-good">{g.sendLabel === "now" ? "Sending now" : `Sends ${g.sendLabel}`}</span>;
     return null;
   }
 

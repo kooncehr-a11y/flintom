@@ -18,6 +18,7 @@ export function FindOptions({ description, qty, unit, lineIds, initial }: { desc
   const [searchedAt, setSearchedAt] = useState<string | null>(ready ? initial!.searched_at : null);
   const [error, setError] = useState<string | null>(null);
   const [itemName, setItemName] = useState(description);
+  const [open, setOpen] = useState(false);
   const [saving, start] = useTransition();
   const toast = useToast();
 
@@ -81,6 +82,18 @@ export function FindOptions({ description, qty, unit, lineIds, initial }: { desc
   if (state === "loading") return <p className="small muted" role="status">Searching suppliers… this usually takes under a minute.</p>;
 
   const cheapest = options[0]?.unit_price;
+  if (!open) {
+    return (
+      <div className="row between wrap" style={{ gap: 8 }}>
+        <span className="small muted">
+          {options.length
+            ? `${options.length} option${options.length === 1 ? "" : "s"} found · lowest ${money(options[0].unit_price)} / ${options[0].unit_label} at ${options[0].seller}`
+            : "No priced options found."}
+        </span>
+        <button className="btn btn-sm" onClick={() => setOpen(true)}>{options.length ? "Compare options" : "See details"}</button>
+      </div>
+    );
+  }
   return (
     <div className="stack" style={{ gap: 10 }}>
       {ready && searchedAt === initial?.searched_at && <span className="pill pill-accent" style={{ alignSelf: "flex-start" }}>Found automatically when this was requested</span>}
@@ -119,7 +132,10 @@ export function FindOptions({ description, qty, unit, lineIds, initial }: { desc
         Prices are from the web{searchedAt ? ` as of ${new Date(searchedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : ""} and can change. Check the listing before ordering. Nothing is bought automatically.
       </p>
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="btn" onClick={() => search(true)}>Search again</button>
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn" onClick={() => search(true)}>Search again</button>
+        <button className="btn btn-ghost" onClick={() => setOpen(false)}>Hide options</button>
+      </div>
     </div>
   );
 }
