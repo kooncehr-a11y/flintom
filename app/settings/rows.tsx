@@ -1,5 +1,7 @@
 "use client";
 
+import { fmtDays } from "@/lib/forecast";
+
 import { useState, useTransition } from "react";
 import { updateDepartment, updateVendor } from "../actions";
 import { useToast } from "../toast";
@@ -42,16 +44,26 @@ export function DepartmentRow({ dept, canEdit }: { dept: { id: string; name: str
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function VendorRow({ vendor, canEdit }: { vendor: { id: string; name: string; email: string | null; order_days: number[]; order_cutoff: string }; canEdit: boolean }) {
+export function VendorRow({ vendor, canEdit }: { vendor: { id: string; name: string; email: string | null; order_days: number[]; order_cutoff: string; lead_days: number | null; lead: { avg: number; worst: number; n: number; fromHistory: boolean } | null }; canEdit: boolean }) {
   const [email, setEmail] = useState(vendor.email ?? "");
   const [days, setDays] = useState<number[]>(vendor.order_days);
   const [cutoff, setCutoff] = useState(vendor.order_cutoff);
+  const [lead, setLead] = useState(vendor.lead_days == null ? "" : String(vendor.lead_days));
+  const leadNum = lead.trim() === "" ? null : Number(lead);
+  const fromHistory = !!vendor.lead?.fromHistory;
   const [pending, start] = useTransition();
   const toast = useToast();
-  const dirty = email !== (vendor.email ?? "") || days.join() !== [...vendor.order_days].sort().join() || cutoff !== vendor.order_cutoff;
+  const dirty = email !== (vendor.email ?? "") || days.join() !== [...vendor.order_days].sort().join() || cutoff !== vendor.order_cutoff || (!fromHistory && leadNum !== vendor.lead_days);
   return (
     <li style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
-      <strong>{vendor.name}</strong>
+      <div className="row between wrap" style={{ gap: 8 }}>
+        <strong>{vendor.name}</strong>
+        <span className="small muted">
+          {fromHistory
+            ? `Delivers in about ${fmtDays(vendor.lead!.avg)} · slowest ${fmtDays(vendor.lead!.worst)} · from ${vendor.lead!.n} order${vendor.lead!.n === 1 ? "" : "s"}`
+            : "No deliveries yet: using the days you set below"}
+        </span>
+      </div>
       <div className="row wrap" style={{ gap: 8 }}>
         <input type="email" aria-label={`${vendor.name} order email`} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="orders@vendor.com" disabled={!canEdit} style={{ flex: "1 1 220px" }} />
         <div className="row" role="group" aria-label={`${vendor.name} order days`} style={{ gap: 4, flexWrap: "wrap" }}>
@@ -72,6 +84,13 @@ export function VendorRow({ vendor, canEdit }: { vendor: { id: string; name: str
             );
           })}
         </div>
+        {!fromHistory && (
+          <label className="row small muted" style={{ gap: 6 }}>
+            Delivers in
+            <input inputMode="decimal" value={lead} onChange={(e) => setLead(e.target.value)} placeholder="2" disabled={!canEdit} aria-label={`${vendor.name} usual delivery days`} style={{ width: 64 }} />
+            days
+          </label>
+        )}
         <label className="row small muted" style={{ gap: 6 }}>
           Order by
           <input type="time" value={cutoff} onChange={(e) => setCutoff(e.target.value)} disabled={!canEdit} aria-label={`${vendor.name} order cutoff time`} style={{ width: 120 }} />
@@ -82,7 +101,7 @@ export function VendorRow({ vendor, canEdit }: { vendor: { id: string; name: str
             disabled={!dirty || pending}
             onClick={() =>
               start(async () => {
-                const res = await updateVendor({ id: vendor.id, email, order_days: days, order_cutoff: cutoff });
+                const res = await updateVendor({ id: vendor.id, email, order_days: days, order_cutoff: cutoff, ...(!fromHistory && (leadNum == null || Number.isFinite(leadNum)) ? { lead_days: leadNum } : {}) });
                 toast("error" in res && res.error ? res.error : `${vendor.name} saved`, { kind: "error" in res && res.error ? "error" : "ok" });
               })
             }

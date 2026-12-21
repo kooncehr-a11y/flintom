@@ -1,3 +1,4 @@
+import { loadLatePos } from "@/lib/forecast-data";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Nav } from "../nav";
@@ -101,10 +102,12 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 
   // ---- Needs attention ----
   const vendors = new Set((toOrder.data ?? []).map((l) => (l.items as unknown as { vendors: { name: string } | null } | null)?.vendors?.name ?? "No vendor"));
+  const late = await loadLatePos(supabase, profile.property_id);
   const attention = [
     canApprove(profile.role) && { href: "/approvals", n: pending.data?.length ?? 0, t: "Requests to approve", d: pending.data?.length ? `${money((pending.data ?? []).reduce((s, r) => s + sum(r.requisition_lines as Line[]), 0))} · oldest ${ago(pending.data![0].created_at)}` : "All caught up" },
     (canPurchase(profile.role) || profile.role === "manager") && { href: "/purchasing", n: toOrder.data?.length ?? 0, t: "Items ready to order", d: toOrder.data?.length ? `${vendors.size} vendor${vendors.size === 1 ? "" : "s"} · ${money(sum(toOrder.data as Line[]))}` : "Nothing waiting" },
     { href: "/purchasing", n: openPos.data?.length ?? 0, t: "Orders out for delivery", d: openPos.data?.length ? `Oldest sent ${ago(openPos.data[0].created_at)}` : "None open" },
+    late.length > 0 && { href: `/orders/${late[0].id}`, n: late.length, t: `Running late`, d: late.slice(0, 2).map((p: { vendor: string; po_number: number; days: number; usual: number }) => `${p.vendor} PO #${p.po_number}: ${p.days} days out, usually ${Math.round(p.usual * 10) / 10}`).join(" · ") },
     { href: invoices.data?.[0]?.po_id ? `/orders/${invoices.data[0].po_id}` : "/purchasing", n: invoices.data?.length ?? 0, t: "Invoices with problems", d: invoices.data?.length ? "Price or billing doesn't match" : "Nothing flagged" },
   ].filter(Boolean) as { href: string; n: number; t: string; d: string }[];
 

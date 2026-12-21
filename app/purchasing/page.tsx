@@ -11,13 +11,16 @@ import { RecommendedOrders } from "./recommended";
 import { AutoPurchasing } from "./auto-purchasing";
 import { autoPurchaseStatus, runAutoPurchasing } from "@/lib/auto-purchase";
 import { whenLabel } from "@/lib/auto-schedule";
+import { loadLeadTimes } from "@/lib/forecast-data";
+import { fmtDays } from "@/lib/forecast";
 import { after } from "next/server";
 
 export default async function PurchasingPage() {
   const { supabase, profile } = await requireUser();
-  const [groups, auto, { data: waiting }, { data: recentPos }] = await Promise.all([
+  const [groups, auto, leads, { data: waiting }, { data: recentPos }] = await Promise.all([
     loadOrderSheet(supabase),
     autoPurchaseStatus(supabase, profile.property_id),
+    loadLeadTimes(supabase, profile.property_id),
     supabase
       .from("requisitions")
       .select("id, created_at, departments(name), requisition_lines(qty, est_unit_price)")
@@ -51,6 +54,7 @@ export default async function PurchasingPage() {
     lines: g.lines,
     sendLabel: g.schedule.sendAt ? whenLabel(g.schedule.sendAt, now, tz) : null,
     blocked: g.schedule.blocked,
+    leadLabel: leads.get(g.vendor_id)?.fromHistory ? `usually arrives in ${fmtDays(leads.get(g.vendor_id)!.avg)}` : null,
     hold: g.auto.hold,
     skipped: !!g.auto.skipUntil,
     skipUntil: g.schedule.sendAt ? new Date(Math.max(g.schedule.sendAt.getTime(), now.getTime()) + 60_000).toISOString() : null,

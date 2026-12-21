@@ -13,6 +13,7 @@ export type PlanView = {
   lines: PlanLine[];
   sendLabel: string | null; // "today 10:00 AM", "now"
   blocked: string | null;
+  leadLabel: string | null;
   hold: boolean;
   skipped: boolean;
   skipUntil: string | null; // what "Skip this one" sets
@@ -100,7 +101,7 @@ export function RecommendedOrders({ groups, savings, needsSource, autoOn, paused
               <strong>{g.vendor}</strong>
               {statusPill(g)}
             </div>
-            <span className="small muted">{g.email ?? "No order email. Saves as a PDF only"} · <span className="num">{money(g.total)}</span></span>
+            <span className="small muted">{g.email ?? "No order email. Saves as a PDF only"}{g.leadLabel ? ` · ${g.leadLabel}` : ""} · <span className="num">{money(g.total)}</span></span>
           </div>
           <ul className="plan-lines">
             {g.lines.map((l) => (

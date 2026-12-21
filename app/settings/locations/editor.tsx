@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { saveLocation, setPar } from "../../actions";
+import { saveLocation, setAutoPars, setPar } from "../../actions";
 import { useToast } from "../../toast";
 import { ItemPicker, type CatalogItem } from "../../new/item-picker";
 
-type Par = { item_id: string; name: string; unit: string; par: number; suggestion: { par: number; reason: string } | null };
-type Loc = { id: string; name: string; department_id: string | null; auto_approve: boolean; pars: Par[] };
+type Par = { item_id: string; name: string; unit: string; par: number; suggestion: { par: number; reason: string } | null; learning: string | null; auto: boolean; matches: boolean };
+type Loc = { id: string; name: string; department_id: string | null; auto_approve: boolean; auto_pars: boolean; pars: Par[] };
 
 export function LocationsEditor({ locations, items, departments }: { locations: Loc[]; items: CatalogItem[]; departments: { id: string; name: string }[] }) {
   const [adding, setAdding] = useState(false);
@@ -36,6 +36,24 @@ function LocationCard({ loc, items, departments }: { loc: Loc; items: CatalogIte
     });
   }
 
+  const suggestions = loc.pars.filter((p) => p.suggestion);
+  function applyAll() {
+    start(async () => {
+      for (const p of suggestions) {
+        const res = await setPar({ location_id: loc.id, item_id: p.item_id, par: p.suggestion!.par });
+        if ("error" in res && res.error) return toast(res.error, { kind: "error" });
+      }
+      toast(`Updated ${suggestions.length} full amount${suggestions.length === 1 ? "" : "s"}`);
+    });
+  }
+  function toggleAuto(on: boolean) {
+    start(async () => {
+      const res = await setAutoPars(loc.id, on);
+      if ("error" in res && res.error) return toast(res.error, { kind: "error" });
+      toast(on ? `Full amounts will follow usage${"changed" in res && res.changed ? ` (${res.changed} updated now)` : ""}` : "Full amounts stay as you set them");
+    });
+  }
+
   return (
     <section className="card">
       <div className="card-head">
@@ -46,18 +64,29 @@ function LocationCard({ loc, items, departments }: { loc: Loc; items: CatalogIte
         <button className="btn btn-sm" onClick={() => setEditing((e) => !e)}>{editing ? "Close" : "Edit"}</button>
       </div>
       {editing && <LocationForm loc={loc} departments={departments} onDone={() => setEditing(false)} />}
+      <div className="card-pad row between wrap" style={{ gap: 10, borderBottom: "1px solid var(--line-soft)" }}>
+        <label className="check" style={{ maxWidth: 520 }}>
+          <input type="checkbox" checked={loc.auto_pars} disabled={pending} onChange={(e) => toggleAuto(e.target.checked)} />
+          <span>Keep full amounts updated from usage. Only items with enough history change; the rest keep what you set.</span>
+        </label>
+        {!loc.auto_pars && suggestions.length > 1 && <button className="btn btn-sm" disabled={pending} onClick={applyAll}>Use all {suggestions.length} suggestions</button>}
+      </div>
       <ul className="lines">
         {loc.pars.map((p) => (
           <li key={p.item_id}>
             <div className="line-main">
               <span className="line-title">{p.name}</span>
-              <span className="small muted">Full = {p.par} {p.unit}</span>
+              <span className="small muted">Full = {p.par} {p.unit}{p.auto ? " · set from usage" : ""}{p.matches ? " · matches usage" : ""}</span>
               {p.suggestion && (
-                <div className="row wrap" style={{ gap: 6 }}>
-                  <span className="pill pill-accent">Suggest {p.suggestion.par} · {p.suggestion.reason}</span>
-                  <button className="btn btn-sm" disabled={pending} onClick={() => change(p.item_id, p.suggestion!.par, p.name)}>Apply</button>
+                <div className="stack" style={{ gap: 4 }}>
+                  <div className="row wrap" style={{ gap: 6 }}>
+                    <span className="pill pill-accent">Suggest {p.suggestion.par}</span>
+                    {!loc.auto_pars && <button className="btn btn-sm" disabled={pending} onClick={() => change(p.item_id, p.suggestion!.par, p.name)}>Use {p.suggestion.par}</button>}
+                  </div>
+                  <span className="small muted">{p.suggestion.reason}</span>
                 </div>
               )}
+              {!p.suggestion && p.learning && <span className="small muted">{p.learning}</span>}
             </div>
             <div className="stepper">
               <button className="btn btn-icon" disabled={pending} aria-label={`Lower full amount of ${p.name}`} onClick={() => change(p.item_id, p.par - 1, p.name)}>−</button>

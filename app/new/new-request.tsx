@@ -473,9 +473,9 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
     setError(null);
     startSaving(async () => {
       if (location && !open) {
-        const res = await submitRestock({ location_id: locationId, lines: rows.map((r) => ({ item_id: r.item_id, qty: r.add })) });
+        const res = await submitRestock({ location_id: locationId, lines: rows.map((r) => ({ item_id: r.item_id, qty: r.add })), counts: rows.map((r) => ({ item_id: r.item_id, count: Math.max(0, Math.round(r.count)) })) });
         if ("error" in res && res.error) return setError(res.error);
-        toast(location.auto_approve ? `Added ${addTotal} to the order sheet` : "Sent for approval");
+        toast("nothing" in res && res.nothing ? "Count saved. Everything is full." : location.auto_approve ? `Added ${addTotal} to the order sheet` : "Sent for approval");
       } else if (open) {
         const toOrder = open.lines.filter((l) => l.add > 0);
         const res = await createRequisition({
@@ -688,8 +688,8 @@ function Restock({ locations, departments, initialFile, onUsedInitial, onSheetPh
               <span className="muted small">{location.auto_approve ? "Restocks up to full skip approval" : "Needs manager approval"}</span>
               <strong>{money(cost)}</strong>
             </div>
-            <button className="btn btn-primary btn-block" onClick={submit} disabled={saving || addTotal === 0}>
-              {addTotal === 0 ? "Everything is full" : saving ? "Adding…" : `Add ${addTotal} item${addTotal === 1 ? "" : "s"} to the order sheet`}
+            <button className="btn btn-primary btn-block" onClick={submit} disabled={saving}>
+              {saving ? "Saving…" : addTotal === 0 ? "Everything is full · save the count" : `Add ${addTotal} item${addTotal === 1 ? "" : "s"} to the order sheet`}
             </button>
           </div>
         </div>

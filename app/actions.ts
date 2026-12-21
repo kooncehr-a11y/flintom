@@ -9,6 +9,7 @@ import { poDataFor } from "@/lib/po-data";
 import { sourceItem } from "@/lib/sourcing";
 import { placePo, type Supa } from "@/lib/place-po";
 import { runAutoPurchasing } from "@/lib/auto-purchase";
+import { applyAutoPars } from "@/lib/forecast-data";
 import { z } from "zod";
 import { canApprove, canPurchase, createClient, requireUser } from "@/lib/supabase/server";
 
@@ -119,14 +120,22 @@ async function notifyRoles(supabase: any, roles: string[], exceptUserId: string 
 const restockSchema = z.object({
   location_id: z.string().uuid(),
   lines: z.array(z.object({ item_id: z.string().uuid(), qty: z.number().int().min(0).max(1000) })).max(200),
+  counts: z.array(z.object({ item_id: z.string().uuid(), count: z.number().int().min(0).max(100000) })).max(200).optional(),
 });
 
 export async function submitRestock(input: z.infer<typeof restockSchema>) {
   const parsed = restockSchema.safeParse(input);
   if (!parsed.success) return { error: "Invalid restock." };
   const lines = parsed.data.lines.filter((l) => l.qty > 0);
-  if (!lines.length) return { error: "Everything is at par. Nothing to order." };
   const { supabase, profile } = await requireUser();
+  // Every restock is also a stock count: that's what usage and self-setting pars learn from.
+  const counts = parsed.data.counts ?? [];
+  if (counts.length) {
+    const { error: countError } = await supabase.from("stock_counts").insert(counts.map((c) => ({ property_id: profile.property_id, location_id: parsed.data.location_id, item_id: c.item_id, counted: c.count })));
+    if (countError) console.error("stock count save failed", countError);
+    after(() => applyAutoPars(supabase, profile.property_id).catch((e) => console.error("auto pars failed", e)));
+  }
+  if (!lines.length) return { ok: true as const, nothing: true as const };
   const { data: reqId, error } = await supabase.rpc("submit_restock", { p_location_id: parsed.data.location_id, p_lines: lines });
   if (error) return { error: "Couldn't save the restock. Try again." };
   if (reqId) await supabase.rpc("try_auto_approve", { p_requisition_id: reqId });
@@ -307,6 +316,18 @@ export async function setAutoPurchasing(input: z.infer<typeof autoPurchaseSchema
   return { ok: true as const };
 }
 
+/** A restock spot's "keep full amounts updated from usage" switch. Turning it on applies the current suggestions. */
+export async function setAutoPars(location_id: string, on: boolean) {
+  if (!z.string().uuid().safeParse(location_id).success) return { error: "Unknown spot." };
+  const { supabase, profile } = await requireUser();
+  if (!canApprove(profile.role)) return { error: "Only managers can change this." };
+  const { error } = await supabase.from("locations").update({ auto_pars: on }).eq("id", location_id);
+  if (error) return { error: "Couldn't save." };
+  const changed = on ? await applyAutoPars(supabase, profile.property_id) : 0;
+  revalidatePath("/settings/locations");
+  return { ok: true as const, changed };
+}
+
 /** Pause everything for a while (hours), or resume (null). */
 export async function pauseAutoPurchasing(hours: number | null) {
   const { supabase, profile } = await requireUser();
@@ -365,6 +386,7 @@ const vendorSchema = z.object({
   email: z.string().trim().email().max(200).or(z.literal("")),
   order_days: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   order_cutoff: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  lead_days: z.number().min(0).max(60).nullable().optional(),
 });
 
 /** Create a vendor (no id) or update its email / order days. */
@@ -374,7 +396,7 @@ export async function updateVendor(input: z.infer<typeof vendorSchema>) {
   const { supabase, profile } = await requireUser();
   if (!canPurchase(profile.role)) return { error: "Only purchasing can change vendors." };
   const d = parsed.data;
-  const fields = { email: d.email || null, ...(d.order_cutoff ? { order_cutoff: d.order_cutoff } : {}), ...(d.order_days ? { order_days: [...new Set(d.order_days)].sort() } : {}), ...(d.name ? { name: d.name } : {}) };
+  const fields = { email: d.email || null, ...(d.lead_days !== undefined ? { lead_days: d.lead_days } : {}), ...(d.order_cutoff ? { order_cutoff: d.order_cutoff } : {}), ...(d.order_days ? { order_days: [...new Set(d.order_days)].sort() } : {}), ...(d.name ? { name: d.name } : {}) };
   const { error } = d.id
     ? await supabase.from("vendors").update(fields).eq("id", d.id)
     : await supabase.from("vendors").insert({ property_id: profile.property_id, name: d.name ?? "New vendor", ...fields });
