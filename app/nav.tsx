@@ -38,11 +38,6 @@ export async function Nav({ current, name, role, pendingCount, actions }: { curr
         { href: "/settings/locations", label: "Restock spots", icon: <ShelfSmIcon /> },
       ]
     : [];
-  const titles: Record<string, string> = {
-    "/dashboard": "Overview", "/new": "New request", "/my": "My requests", "/approvals": "Approvals", "/purchasing": "Purchasing", "/receive": "Deliveries",
-    "/insights": "Insights", "/settings": "Settings", "/search": "Search",
-  };
-  const title = Object.entries(titles).find(([h]) => isCurrent(h))?.[1] ?? (current.startsWith("/orders") ? "Order" : "");
 
   return (
     <>
@@ -102,7 +97,8 @@ export async function Nav({ current, name, role, pendingCount, actions }: { curr
       </aside>
       <div className="deskbar">
         <div className="crumbs">
-          {title ? <strong className="deskbar-title">{title}</strong> : <span>{propertyName}</span>}
+          {/* Pages carry their own heading, so the bar only names the page where there is none. */}
+          {current.startsWith("/search") ? <strong className="deskbar-title">Search</strong> : null}
         </div>
         {autoOn && (
           <Link href="/settings/automation" className="pill pill-accent" title="New requests within the limits are approved without a manager">
