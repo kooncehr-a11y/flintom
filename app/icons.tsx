@@ -1,4 +1,4 @@
-import { BRAND, CORE, MARK_DOTS, MARK_DOTS_SMALL, WORDMARK } from "@/lib/brand";
+import { BRAND, CORE, LOCKUP, MARK_DOTS, MARK_DOTS_SMALL, WORDMARK } from "@/lib/brand";
 // Small stroke icons, drawn inline so they inherit text color.
 type P = { size?: number };
 const base = (size = 20) => ({
@@ -28,10 +28,10 @@ export const Logo = ({ size = 28, tone = "dark" }: P & { tone?: "dark" | "light"
 /** Mark + FLINTOM wordmark, outlined so it looks identical everywhere. `height` is the mark's height. */
 export const Wordmark = ({ height = 28, tone = "dark", label = "Flintom" }: { height?: number; tone?: "dark" | "light"; label?: string }) => {
   const fill = tone === "dark" ? BRAND.navy : "#fff";
-  const textH = height / 1.8;
+  const textH = height / LOCKUP.mark;
   const textW = (WORDMARK.width / WORDMARK.height) * textH;
   return (
-    <span role="img" aria-label={label} style={{ display: "inline-flex", alignItems: "center", gap: textH * 0.5 }}>
+    <span role="img" aria-label={label} style={{ display: "inline-flex", alignItems: "center", gap: textH * LOCKUP.gap }}>
       <Logo size={height} tone={tone} />
       <svg width={textW} height={textH} viewBox={`0 0 ${WORDMARK.width} ${WORDMARK.height}`} aria-hidden="true"><path d={WORDMARK.d} fill={fill} /></svg>
     </span>
