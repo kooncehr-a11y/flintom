@@ -54,3 +54,15 @@ export function ai(kind: string): Anthropic {
   };
   return client;
 }
+
+/**
+ * A plain message when Claude can't be reached for account reasons (no credits, bad key), or null for other errors.
+ * These never fix themselves on a retry, so callers stop at once and show this instead of "try again".
+ */
+export function aiUnavailable(e: unknown): string | null {
+  const err = e as { status?: number; message?: string } | null;
+  const m = String(err?.message ?? "");
+  if (/credit balance is too low/i.test(m)) return "Photo reading is paused: the AI account is out of credits. An admin needs to add credits in the Claude Console.";
+  if (err?.status === 401 || err?.status === 403 || /invalid x-api-key|authentication/i.test(m)) return "Photo reading is paused: the AI key isn't working. An admin needs to check the API key.";
+  return null;
+}

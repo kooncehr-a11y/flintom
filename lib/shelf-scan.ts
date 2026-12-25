@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { aiUnavailable } from "@/lib/ai";
 import { sizeKey } from "./product-size";
 
 /**
@@ -126,6 +127,7 @@ async function scanOnce(anthropic: Anthropic, content: Anthropic.ContentBlockPar
     // Let it study the photo before it commits to an answer.
     msg = await anthropic.messages.create({ ...base, max_tokens: effort === "high" ? 16000 : 12000, thinking: { type: "adaptive", display: "omitted" }, output_config: { effort, format } });
   } catch (e) {
+    if (aiUnavailable(e)) throw e; // no credits or a bad key: a retry can't help
     console.warn("scan: thinking request rejected, retrying without", e);
     msg = await anthropic.messages.create({ ...base, max_tokens: 8000, output_config: { effort, format } });
   }
@@ -392,7 +394,7 @@ export async function scanShelf(
     (reason) => ({ status: "rejected" as const, reason }),
   );
   results.push(first);
-  const why = first.status === "rejected" ? "first scan failed" : unsure(first.value, sizes);
+  const why = first.status === "rejected" ? (aiUnavailable(first.reason) ? null : "first scan failed") : unsure(first.value, sizes);
   if (why) {
     console.info(`shelf-scan: second scan because ${why}`);
     results.push(

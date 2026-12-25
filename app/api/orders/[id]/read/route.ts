@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { aiUnavailable } from "@/lib/ai";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { loadOrder } from "@/lib/order";
@@ -37,6 +38,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     return NextResponse.json(result);
   } catch (e) {
     console.error("order read failed", e);
+    { const down = aiUnavailable(e); if (down) return NextResponse.json({ error: down }, { status: 503 }); }
     return NextResponse.json({ error: "Couldn't read that photo. Try again, or enter it by hand." }, { status: 502 });
   }
 }

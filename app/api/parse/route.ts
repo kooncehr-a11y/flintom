@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { ai } from "@/lib/ai";
+import { ai, aiUnavailable } from "@/lib/ai";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -53,6 +53,8 @@ export async function POST(req: Request) {
     return NextResponse.json(await countShelf(supabase, anthropic, image, media_type, location_id, strips, angled));
   } catch (e) {
     console.error("parse failed", e);
+    const down = aiUnavailable(e);
+    if (down) return NextResponse.json({ error: down }, { status: 503 });
     return NextResponse.json({ error: "Couldn't read that photo. Try again in better light, or type it in." }, { status: 502 });
   }
 }

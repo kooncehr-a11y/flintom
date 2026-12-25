@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { aiUnavailable } from "@/lib/ai";
 import { z } from "zod";
 import { canApprove, canPurchase, createClient } from "@/lib/supabase/server";
 import { readSupplierDoc } from "@/lib/import-read";
@@ -30,6 +31,7 @@ export async function POST(req: Request) {
   } catch (e) {
     if (e instanceof Error && e.message === "too_long") return NextResponse.json({ error: "That file has too many products to read at once. Upload fewer pages at a time." }, { status: 422 });
     console.error("import read failed", e);
+    { const down = aiUnavailable(e); if (down) return NextResponse.json({ error: down }, { status: 503 }); }
     return NextResponse.json({ error: "Couldn't read that file. Try a clearer photo or a smaller PDF." }, { status: 502 });
   }
 }
